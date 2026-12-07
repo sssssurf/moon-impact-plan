@@ -6,12 +6,16 @@
 
 | 方案 | 对照 |
 | --- | --- |
+| bitflow | 同为 MoonBit 工作流基础库，覆盖任务 DAG、按变更路径选目标、执行和缓存，支持匹配任务的输入与输出路径。Moon Impact Plan 的当前交付以 Git 路径和 JSON 任务清单为输入，输出包含执行前置闭包及逐任务原因的调度批次。[bitflow 用法与边界](https://github.com/mizchi/bitflow) |
+| moonlint / MoonImpact | 同样根据变更文件向下游传播并解释影响，面向 MoonBit 包和 JS/TS 测试选择。Moon Impact Plan 的清单能同时声明构建、测试和文档等任意任务，并在同一计划中补齐干净环境需要的前置任务。[MoonImpact 模型与复验](https://mooncakes.io/docs/ximo-156/moonlint%400.3.0) |
 | MoonGraph | 其公开接口包括图存储与拓扑算法。此处交付的是改动路径映射、影响与执行前置两次闭包、原因链和 CI 输出。项目需要复用排序层判断循环，并使用同一个稳定顺序生成可复现见证。[MoonGraph](https://mooncakes.io/docs/moonbitstack/moongraph%400.3.0) |
 | mooncakes-graph | 对象是 Mooncakes 注册表的包依赖。本项目的输入由调用方声明任务、依赖和变更路径，服务于任意 Git 仓库的 CI 计划。[mooncakes-graph](https://mooncakes.io/docs/gaato/mooncakes-graph%400.1.1) |
 | ContinuityForge | 提供故障和中断场景的影响分析。这里的传播起点是 Git 文件路径，计算结果还包括从空工作区运行所需的完整前置闭包。[ContinuityForge](https://mooncakes.io/docs/lllg123/ContinuityForge) |
 | Nx、Turborepo | 都提供按变更缩小 CI 范围的生产实践。本项目的交付是可嵌入 MoonBit 的计划 API、带原因的 JSON 及明确的未匹配路径策略。[Nx affected](https://nx.dev/ci/features/affected) · [Turborepo CI](https://turborepo.dev/docs/crafting-your-repository/constructing-ci) |
 
 算法参考标准的拓扑分层和图遍历方法。测试仓库、清单、示例和验证脚本随项目编写。依赖仅使用 MoonBit 标准库和 Node.js 内置文件模块。项目许可证为 Apache-2.0。
+
+现有证据验证了计划与原因链的正确性，覆盖示例清单、真实 Git 改名和生成的依赖图。衡量实际仓库的节省和采用情况，需要把同一组变更交给实际 CI 流程与现有方案运行对照。
 
 ## 算法与边界
 
