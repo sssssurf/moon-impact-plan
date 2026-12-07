@@ -4,7 +4,7 @@ test "match exact files and whole directories once per changed path" {
     { id: "a", depends_on: [], watches: ["lib/", "lib/exact", "lib/"], },
     { id: "b", depends_on: [], watches: ["lib/tools/"], },
   ])
-  let (hits, unmatched) = WatchIndex::new(graph.nodes).match_paths(
+  let (hits, unmatched) = graph.watches.match_paths(
     ["library/x", "lib/tools/中文", "lib/exact", "library/x", "lib"],
     graph.nodes.length(),
   )
@@ -18,7 +18,7 @@ test "match exact files and whole directories once per changed path" {
 ///|
 test "unmatched is reported per path even after a task is selected" {
   let graph = Graph::new([{ id: "a", depends_on: [], watches: ["src/"], }])
-  let (_, unmatched) = WatchIndex::new(graph.nodes).match_paths(
+  let (_, unmatched) = graph.watches.match_paths(
     ["src/a", "src/b", "docs/a"],
     1,
   )

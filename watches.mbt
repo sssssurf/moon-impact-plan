@@ -10,10 +10,10 @@ priv struct WatchIndex {
 }
 
 ///|
-fn WatchIndex::new(nodes : Array[Node]) -> WatchIndex {
+fn WatchIndex::new(tasks : Array[Task]) -> WatchIndex {
   let rules : Map[String, Array[Int32]] = Map([])
-  for index, node in nodes {
-    for watch in node.watches {
+  for index, task in tasks {
+    for watch in task.watches {
       match rules.get(watch) {
         Some(ids) => if ids.last() != Some(index) { ids.push(index) }
         None => rules[watch] = [index]

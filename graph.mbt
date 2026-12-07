@@ -16,13 +16,13 @@ struct Node {
   id : String
   dependencies : Array[Int32]
   dependents : Array[Int32]
-  watches : Array[String]
 }
 
 ///|
 pub struct Graph {
   priv nodes : Array[Node]
   priv layers : Array[Array[Int32]]
+  priv watches : WatchIndex
 }
 
 ///|
@@ -71,7 +71,7 @@ pub fn Graph::new(tasks : Array[Task]) -> Graph raise PlanError {
       validate_watch(watch)
     }
     positions[task.id] = index
-    nodes.push({ id: task.id, dependencies: [], dependents: [], watches, })
+    nodes.push({ id: task.id, dependencies: [], dependents: [], })
   }
   for index, task in ordered {
     let dependencies = task.depends_on.copy()
@@ -89,5 +89,5 @@ pub fn Graph::new(tasks : Array[Task]) -> Graph raise PlanError {
       previous = Some(dependency)
     }
   }
-  { nodes, layers: build_layers(nodes), }
+  { nodes, layers: build_layers(nodes), watches: WatchIndex::new(ordered), }
 }
