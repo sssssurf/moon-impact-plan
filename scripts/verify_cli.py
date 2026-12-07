@@ -83,6 +83,18 @@ def main():
 
     with tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
+        missing = directory / "missing.json"
+        oversized = directory / "oversized.json"
+        with oversized.open("wb") as stream:
+            stream.truncate(8 * 1024 * 1024 + 1)
+        for path in (missing, directory, oversized):
+            error = invoke("plan", path, "--", status=2)
+            assert error["error"] == "invalid_input", error
+            assert error["message"].startswith("cannot read a stable regular file"), error
+            error = invoke("plan", MANIFEST, "--changed-z", path, status=2)
+            assert error["error"] == "invalid_input", error
+            assert error["message"].startswith("cannot read a stable regular file"), error
+
         test_real_rename(directory)
         changed = directory / "special.z"
         changed.write_bytes(b"")
