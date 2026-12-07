@@ -2,7 +2,7 @@
 
 ## 同类方案与本项目的交付
 
-2026 年 12 月 7 日查询了 Mooncakes 和 GitHub，关键词包括 `affected CI`、`change impact`、`dependency graph` 和 `topological sort`。
+2026 年 12 月 7 日至 8 日查询了 Mooncakes 和 GitHub，关键词包括 `affected CI`、`change impact`、`dependency graph` 和 `topological sort`，并核对了按历史路径逐一比较两份任务规则的能力。
 
 | 方案 | 对照 |
 | --- | --- |
@@ -15,7 +15,7 @@
 
 算法参考标准的拓扑分层和图遍历方法。测试仓库、清单、示例和验证脚本随项目编写。依赖仅使用 MoonBit 标准库和 Node.js 内置文件模块。项目许可证为 Apache-2.0。
 
-现有证据验证了计划与原因链的正确性，覆盖示例清单、真实 Git 改名和生成的依赖图。衡量实际仓库的节省和采用情况，需要把同一组变更交给实际 CI 流程与现有方案运行对照。
+0.2.0 在任务计划上增加逐路径规则审核。任务安排和影响解释分别可见于 bitflow 和 MoonImpact 的公开接口，本项目复用同一规划器逐路径对照两版清单，并保留任务丢失前的命中与依赖证据。验收样例用本仓库公开标签间的 Git 历史重放一个故意引入的候选规则错误。两份整批计划包含相同的五项任务，但逐路径审核找出了 CLI 改动会漏跑的两项。
 
 ## 算法与边界
 
@@ -28,8 +28,8 @@
 - [README](../README.md) 包含安装、输入输出约定、公开库调用和三种正常使用场景。
 - [单元测试](../plan_wbtest.mbt) 覆盖影响方向、前置依赖、最短见证、空输入、无映射路径和 1,500 节点链。其他测试覆盖循环、清单结构和版本化输出。
 - [CLI 复验](../scripts/verify_cli.py) 用独立 Git 仓库产生跨目录重命名的真实 NUL 分隔输入，另查退出码、错误诊断和 UTF-8 路径。0.1.1 增加缺失文件、目录和超限文件的错误复测。
-- [独立算法对照](../scripts/verify_oracle.py) 用全图多轮扫描计算集合和批次，并检查每条见证。固定种子生成 48 个 DAG，每个再打乱顺序复跑一次。
-- [独立消费者复验](../scripts/verify_consumer.py) 从本地发布归档或固定的 Mooncakes 版本安装，在单独模块运行 README 中的公开 API 示例。
+- [独立算法对照](../scripts/verify_oracle.py) 用全图多轮扫描计算集合和批次，并检查每条见证。固定种子验证 48 个 DAG、48 次输入重排及 48 次清单审核。
+- [独立消费者复验](../scripts/verify_consumer.py) 从本地发布归档或固定的 Mooncakes 版本安装，在单独模块调用计划和审核 API。
 - [CI 工作流](../.github/workflows/ci.yml) 在四个 MoonBit 后端执行检查、构建与测试。JS 作业额外跑 CLI、独立对照、格式与接口检查。
 
 ## AI 辅助记录

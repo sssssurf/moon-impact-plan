@@ -16,6 +16,12 @@ pub(all) suberror PlanError {
 pub fn PlanError::to_json(Self) -> @json.Json
 
 // Types and methods
+pub(all) struct AuditReport {
+  checked_paths : Int32
+  regressions : Array[Regression]
+}
+pub fn AuditReport::to_json(Self) -> @json.Json
+
 pub(all) struct Entry {
   task : String
   reason : Reason
@@ -24,6 +30,7 @@ pub(all) struct Entry {
 pub struct Graph {
   // private fields
 }
+pub fn Graph::audit(Self, Self, Array[String]) -> AuditReport raise PlanError
 pub fn Graph::new(Array[Task]) -> Self raise PlanError
 pub fn Graph::plan(Self, Array[String]) -> Plan raise PlanError
 
@@ -39,6 +46,12 @@ pub(all) enum Reason {
   Direct(String, String)
   Downstream(String, String)
   Prerequisite(String)
+}
+
+pub(all) enum Regression {
+  PathUncovered(String)
+  TaskOmitted(String, String, Reason)
+  TaskDowngraded(String, String, Reason, Reason)
 }
 
 pub(all) struct Task {

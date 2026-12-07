@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Audit baseline and candidate manifests against each changed path independently.
+- Report uncovered paths, omitted tasks and tasks that lose their affected role, with the reasons that explain each change.
+- Reproduce a hidden CI rule regression against the project's historical Git changes.
+
 ## 0.1.1
 
 - Return a structured input diagnostic and exit code 2 for missing, unreadable, non-regular, or oversized manifest and changed-path inputs.
