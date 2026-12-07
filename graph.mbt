@@ -55,7 +55,7 @@ fn validate_watch(watch : String) -> Unit raise PlanError {
 ///|
 pub fn Graph::new(tasks : Array[Task]) -> Graph raise PlanError {
   let ordered = tasks.copy()
-  ordered.sort_by_key(task => task.id)
+  ordered.sort_by((left, right) => left.id.lexical_compare(right.id))
   let positions : Map[String, Int32] = Map([])
   let nodes : Array[Node] = []
   for index, task in ordered {
@@ -66,7 +66,7 @@ pub fn Graph::new(tasks : Array[Task]) -> Graph raise PlanError {
       raise Invalid("duplicate task " + task.id)
     }
     let watches = task.watches.copy()
-    watches.sort()
+    watches.sort_by(String::lexical_compare)
     for watch in watches {
       validate_watch(watch)
     }
@@ -75,7 +75,7 @@ pub fn Graph::new(tasks : Array[Task]) -> Graph raise PlanError {
   }
   for index, task in ordered {
     let dependencies = task.depends_on.copy()
-    dependencies.sort()
+    dependencies.sort_by(String::lexical_compare)
     let mut previous = None
     for dependency in dependencies {
       guard previous != Some(dependency) else {

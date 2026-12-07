@@ -45,7 +45,7 @@ let usage : String =
 ///|
 fn load_text(
   path : String,
-  preserve_bom~ : Bool = false,
+  strip_bom~ : Bool = false,
 ) -> String raise @impact.PlanError {
   let filename = Json(path).stringify()
   guard read_regular_file(path, 8 * 1024 * 1024) is Some(bytes) else {
@@ -53,7 +53,7 @@ fn load_text(
       "cannot read a stable regular file up to 8 MiB at " + filename,
     )
   }
-  @utf8.decode(bytes[:], ignore_bom=preserve_bom) catch {
+  @utf8.decode(bytes[:], ignore_bom=strip_bom) catch {
     _ => raise @impact.Invalid("invalid UTF-8 in " + filename)
   }
 }
@@ -65,7 +65,7 @@ fn changed_paths(
   match args {
     ["--", .. paths] => paths.to_owned()
     ["--changed-z", file] => {
-      let text = load_text(file, preserve_bom=true)
+      let text = load_text(file)
       if text.is_empty() {
         return []
       }
@@ -93,7 +93,7 @@ fn run(args : ArrayView[String]) -> Int32 raise @impact.PlanError {
         ["--reject-unmatched", .. paths] => (true, paths)
         _ => (false, options)
       }
-      let graph = @impact.parse_manifest(load_text(manifest))
+      let graph = @impact.parse_manifest(load_text(manifest, strip_bom=true))
       let result = graph.plan(changed_paths(paths))
       println(result.to_json().stringify())
       if strict && !result.unmatched.is_empty() {

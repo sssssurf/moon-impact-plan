@@ -11,7 +11,8 @@ test "reject malformed or ambiguous manifests" {
   let inputs = [
     "{", "{\"version\":1,\"version\":1,\"tasks\":[]}", "{\"version\":2,\"tasks\":[]}",
     "{\"version\":\"1\",\"tasks\":[]}", "{\"version\":1,\"tasks\":[],\"task\":[]}",
-    "{\"version\":1,\"tasks\":[{}]}", "{\"version\":1,\"tasks\":[{\"id\":\"a\",\"watches\":[],\"depends_on\":[1]}]}",
+    "{\"version\":1.0000000000000001,\"tasks\":[]}", "{\"version\":1,\"tasks\":[{}]}",
+    "{\"version\":1,\"tasks\":[{\"id\":\"a\",\"watches\":[],\"depends_on\":[1]}]}",
     "{\"version\":1,\"tasks\":[{\"id\":\"a\",\"watches\":[],\"depend_on\":[]}]}",
   ]
   for input in inputs {

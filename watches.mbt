@@ -30,7 +30,7 @@ fn WatchIndex::match_paths(
   task_count : Int32,
 ) -> (Array[PathHit?], Array[String]) raise PlanError {
   let ordered = changed.copy()
-  ordered.sort()
+  ordered.sort_by(String::lexical_compare)
   let hits = Array::make(task_count, None)
   let unmatched = []
   let mut previous = None

@@ -1,11 +1,15 @@
 ///|
 /// Read a strict version-1 task manifest and build its validated graph.
 pub fn parse_manifest(text : String) -> Graph raise PlanError {
-  let root = @json.parse(text[:], reject_duplicate_keys=true) catch {
+  let root = @json.parse(
+    text[:],
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
     error => raise Invalid("invalid manifest JSON: " + error.to_string())
   }
   let object = manifest_object(root, "manifest", ["version", "tasks"])
-  guard object.get("version") is Some(Number(1.0, ..)) else {
+  guard object.get("version") is Some(Number(_, repr=Some("1"))) else {
     raise Invalid("manifest.version must be 1")
   }
   guard object.get("tasks") is Some(Array(tasks)) else {

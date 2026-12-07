@@ -1,0 +1,108 @@
+"""Exercise the built CLI with explicit paths and real git -z bytes."""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CLI = ROOT / "_build/js/debug/build/cmd/plan/plan.js"
+MANIFEST = ROOT / "examples/monorepo.json"
+
+
+def invoke(*args, status=0):
+    result = subprocess.run(
+        ["node", str(CLI), *map(str, args)],
+        cwd=ROOT, capture_output=True, encoding="utf-8", timeout=15,
+    )
+    assert result.returncode == status, result
+    if status == 2:
+        assert result.stdout == "", result
+        return json.loads(result.stderr)
+    assert result.stderr == "", result
+    return json.loads(result.stdout)
+
+
+def tasks(plan):
+    return [[entry["task"] for entry in stage] for stage in plan["stages"]]
+
+
+def reasons(plan):
+    return {entry["task"]: entry["reason"] for stage in plan["stages"] for entry in stage}
+
+
+def git(directory, *args):
+    return subprocess.run(
+        ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", *args],
+        cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        check=True, timeout=15,
+    ).stdout
+
+
+def test_real_rename(directory):
+    repo = directory / "git demo"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    source = repo / "libs/contracts/契约 v1.json"
+    target = repo / "docs/契约 v1.json"
+    source.parent.mkdir(parents=True)
+    target.parent.mkdir()
+    source.write_text('{"version": 1}\n', encoding="utf-8")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "Initial contract")
+    git(repo, "mv", "libs/contracts/契约 v1.json", "docs/契约 v1.json")
+    listing = directory / "paths.z"
+    listing.write_bytes(git(repo, "diff", "--cached", "--name-only", "--no-renames", "-z"))
+    report = invoke("plan", MANIFEST, "--changed-z", listing)
+    assert report["unmatched"] == [], report
+    assert tasks(report) == [["contracts", "docs"], ["api", "web"], ["api-schema", "integration"]]
+    assert reasons(report)["contracts"]["path"] == "libs/contracts/契约 v1.json"
+    assert reasons(report)["docs"]["path"] == "docs/契约 v1.json"
+
+
+def main():
+    example = invoke("plan", MANIFEST, "--", "apps/api/登录 handler.mbt")
+    assert tasks(example) == [["contracts"], ["api", "web"], ["api-schema", "integration"]]
+    api_reasons = reasons(example)
+    assert api_reasons["contracts"] == {"kind": "prerequisite", "via": "api"}
+    assert api_reasons["web"] == {"kind": "prerequisite", "via": "integration"}
+    assert api_reasons["api"] == {
+        "kind": "direct", "path": "apps/api/登录 handler.mbt", "watch": "apps/api/",
+    }
+
+    docs = invoke("plan", MANIFEST, "--", "README.md")
+    assert tasks(docs) == [["docs"]]
+    assert tasks(invoke("plan", MANIFEST, "--")) == []
+    strict = invoke("plan", MANIFEST, "--reject-unmatched", "--", "other/file", status=3)
+    assert strict == {"version": 1, "stages": [], "unmatched": ["other/file"]}
+
+    cycle = invoke("plan", ROOT / "examples/cycle.json", "--", status=2)
+    assert cycle == {"version": 1, "error": "cycle", "cycle": ["publish", "test", "publish"]}
+    for args in [("../outside",), ("",), ("apps//api",)]:
+        assert invoke("plan", MANIFEST, "--", *args, status=2)["error"] == "invalid_input"
+
+    with tempfile.TemporaryDirectory() as temp:
+        directory = Path(temp)
+        test_real_rename(directory)
+        changed = directory / "special.z"
+        changed.write_bytes(b"")
+        assert tasks(invoke("plan", MANIFEST, "--changed-z", changed)) == []
+        changed.write_bytes("apps/api/a\nb\0".encode("utf-8"))
+        report = invoke("plan", MANIFEST, "--changed-z", changed)
+        assert reasons(report)["api"]["path"] == "apps/api/a\nb"
+        changed.write_bytes(b"\xef\xbb\xbfREADME.md\0")
+        assert invoke("plan", MANIFEST, "--changed-z", changed)["unmatched"] == ["\ufeffREADME.md"]
+
+        bom_manifest = directory / "graph.json"
+        bom_manifest.write_bytes(b"\xef\xbb\xbf" + MANIFEST.read_bytes())
+        assert tasks(invoke("plan", bom_manifest, "--", "README.md")) == [["docs"]]
+        for data in [b"missing-nul", b"\xff\0", b"empty\0\0"]:
+            changed.write_bytes(data)
+            result = invoke("plan", MANIFEST, "--changed-z", changed, status=2)
+            assert result["error"] == "invalid_input", result
+
+    print("CLI examples passed, including a real Git rename, error exits, and UTF-8 path cases.")
+
+
+if __name__ == "__main__":
+    main()

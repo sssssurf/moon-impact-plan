@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "tasks": [
+    {"id": "contracts", "depends_on": [], "watches": ["libs/contracts/"]},
+    {"id": "api", "depends_on": ["contracts"], "watches": ["apps/api/", "ci/api.yml"]},
+    {"id": "web", "depends_on": ["contracts"], "watches": ["apps/web/"]},
+    {"id": "integration", "depends_on": ["api", "web"], "watches": ["tests/integration/"]},
+    {"id": "docs", "depends_on": [], "watches": ["docs/", "README.md"]},
+    {"id": "api-schema", "depends_on": ["api"], "watches": []}
+  ]
+}

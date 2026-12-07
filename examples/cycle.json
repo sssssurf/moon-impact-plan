@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "tasks": [
+    {"id": "publish", "depends_on": ["test"], "watches": ["src/"]},
+    {"id": "test", "depends_on": ["publish"], "watches": []}
+  ]
+}
