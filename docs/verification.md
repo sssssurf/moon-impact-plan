@@ -1,0 +1,32 @@
+# Moon Impact Plan 工程与验收说明
+
+## 同类方案与本项目的交付
+
+2026 年 12 月 7 日查询了 Mooncakes 和 GitHub，关键词包括 `affected CI`、`change impact`、`dependency graph` 和 `topological sort`。
+
+| 方案 | 对照 |
+| --- | --- |
+| MoonGraph | 其公开接口包括图存储与拓扑算法。此处交付的是改动路径映射、影响与执行前置两次闭包、原因链和 CI 输出。项目需要复用排序层判断循环，并使用同一个稳定顺序生成可复现见证。[MoonGraph](https://mooncakes.io/docs/moonbitstack/moongraph%400.3.0) |
+| mooncakes-graph | 对象是 Mooncakes 注册表的包依赖。本项目的输入由调用方声明任务、依赖和变更路径，服务于任意 Git 仓库的 CI 计划。[mooncakes-graph](https://mooncakes.io/docs/gaato/mooncakes-graph%400.1.1) |
+| ContinuityForge | 提供故障和中断场景的影响分析。这里的传播起点是 Git 文件路径，计算结果还包括从空工作区运行所需的完整前置闭包。[ContinuityForge](https://mooncakes.io/docs/lllg123/ContinuityForge) |
+| Nx、Turborepo | 都提供按变更缩小 CI 范围的生产实践。本项目的交付是可嵌入 MoonBit 的计划 API、带原因的 JSON 及明确的未匹配路径策略。[Nx affected](https://nx.dev/ci/features/affected) · [Turborepo CI](https://turborepo.dev/docs/crafting-your-repository/constructing-ci) |
+
+算法参考标准的拓扑分层和图遍历方法。测试仓库、清单、示例和验证脚本随项目编写。依赖仅使用 MoonBit 标准库和 Node.js 内置文件模块。项目许可证为 Apache-2.0。
+
+## 算法与边界
+
+构建图时检查任务、路径和依赖，逐批取出入度降至零的任务。剩余节点存在时，从残余图沿依赖边查找重复节点，将闭合环作为诊断。路径映射用索引查找精确路径及每一级目录规则。多源广度优先搜索找出直接命中任务的下游，随后向依赖方向取闭包补齐前置任务。第二次遍历仅补充执行依赖，使一个未改动的共享任务不会反向引入无关消费者。两个方向都保留一条见证边，避免为每个任务重复存储整条影响链。
+
+图结构建立后可以反复查询。核心图遍历使用迭代实现。各阶段任务排序和路径查找另有成本，目录层数及规则命中量会影响查询时间。
+
+## 复现清单
+
+- [README](../README.md) 包含安装、输入输出约定、公开库调用和三种正常使用场景。
+- [单元测试](../plan_wbtest.mbt) 覆盖影响方向、前置依赖、最短见证、空输入、无映射路径和 1,500 节点链。其他测试覆盖循环、清单结构和版本化输出。
+- [CLI 复验](../scripts/verify_cli.py) 用独立 Git 仓库产生跨目录重命名的真实 NUL 分隔输入，另查退出码、错误诊断和 UTF-8 路径。
+- [独立算法对照](../scripts/verify_oracle.py) 用全图多轮扫描计算集合和批次，并检查每条见证。固定种子生成 48 个 DAG，每个再打乱顺序复跑一次。
+- [CI 工作流](../.github/workflows/ci.yml) 在四个 MoonBit 后端执行检查、构建与测试。JS 作业额外跑 CLI、独立对照、格式与接口检查。
+
+## AI 辅助记录
+
+Codex 协助选题调研、代码实现、回归测试和文档整理。端到端复测发现 MoonBit 默认字符串比较会优先按长度排序，因此对任务和路径改用显式字典比较。UTF-8 用例验证了清单 BOM 与路径文件开头 U+FEFF 字符需要分别处理。参赛者复核时可从两个验证脚本入手，重点说明影响闭包、前置闭包和无法判断文件覆盖时的退出行为。

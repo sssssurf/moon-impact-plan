@@ -1,7 +1,95 @@
 # Moon Impact Plan
 
-A MoonBit library and command-line planner for CI repositories. Given a task
-graph and the changed repository paths, it identifies what needs rebuilding
-and prepares dependency-ordered stages with evidence for each selected task.
+Moon Impact Plan 根据 Git 变更路径生成 CI 任务计划。它会给出直接命中的规则、下游任务的影响来源，以及空工作区执行所需的前置任务。输出按依赖分批，每批中的任务可并行执行。
 
-The project uses the Apache-2.0 license.
+适用于维护多个应用和共享库的仓库。核心库由 MoonBit 实现，零第三方包依赖，支持 JS、native、Wasm 和 Wasm GC。命令行以 Node.js 运行，使用少量 JavaScript 绑定读取本地文件。
+
+## 从源码运行
+
+需要 [MoonBit 工具链](https://www.moonbitlang.com/download/) 和 Node.js。本项目用 moonc 1.0.0-rc1 与 Node.js 24 验证。
+
+```sh
+git clone https://github.com/sssssurf/moon-impact-plan.git
+cd moon-impact-plan
+moon build --target js
+node _build/js/debug/build/cmd/plan/plan.js --help
+```
+
+| 场景 | 变更 | 预期结果 |
+| --- | --- | --- |
+| 独立文档 | `README.md` | 只选择 `docs` |
+| API 应用改动 | `apps/api/handler.mbt` | 直接选择 `api`，向下游选中 `api-schema` 和 `integration`。`contracts` 和 `web` 作为前置任务加入 |
+| 共享契约迁移 | 从 `libs/contracts/` 移到 `docs/` | 旧路径触发两个应用及集成测试，新路径触发文档。演示包含带中文与空格的文件名 |
+| 循环依赖 | `examples/cycle.json` | 退出码 `2`，标准错误包含首尾闭合的依赖环 |
+
+```sh
+node _build/js/debug/build/cmd/plan/plan.js plan examples/monorepo.json -- README.md
+node _build/js/debug/build/cmd/plan/plan.js plan examples/monorepo.json -- apps/api/handler.mbt
+python3 -B scripts/verify_cli.py
+```
+
+真实 CI 中，将下面的 `BASE`、`HEAD` 替换为已获取的基线和候选提交，在 Git Bash 或 POSIX shell 中运行。禁用重命名折叠可以保留原路径和目标路径。保持 Git 命令成功后再生成计划。
+
+```sh
+git diff --name-only --no-renames -z BASE HEAD > changed.z &&
+  node _build/js/debug/build/cmd/plan/plan.js plan examples/monorepo.json --reject-unmatched --changed-z changed.z
+```
+
+CLI 成功时在标准输出写单行 JSON。退出码 `0` 表示计划已生成，`2` 表示输入错误并在标准错误写结构化诊断，`3` 表示严格模式下存在未映射路径且计划已写出。CI 可按自身策略在退出码 `3` 时切换到完整构建或要求补充路径规则。CLI 处理 UTF-8 文件，每个输入文件最大 8 MiB。
+
+## 清单和计划
+
+```json
+{
+  "version": 1,
+  "tasks": [
+    {"id": "build", "depends_on": [], "watches": ["src/", "moon.mod"]},
+    {"id": "test", "depends_on": ["build"], "watches": ["tests/"]}
+  ]
+}
+```
+
+- 各字段必填。任务 ID 允许 ASCII 字母、数字、点、下划线和连字符。任务 ID 和同一任务下的依赖边必须唯一，依赖必须指向已声明的任务。
+- 以 `/` 结尾的规则匹配目录下的文件，其他规则精确匹配文件。路径使用仓库相对路径和正斜杠，区分大小写，保留 Unicode 与空格。空路径、空路径段、`.`、`..`、冒号、反斜杠和 NUL 均为非法输入。
+- `stages` 以依赖顺序列出任务，每批按任务 ID 的字典顺序排列。`unmatched` 提供去重、排序后的未覆盖路径。所有已选择任务的依赖都出现在前面的批次。
+- `direct` 携带命中的 `path` 与 `watch`。多个文件命中时取字典顺序最先的路径，优先记录精确规则，然后检查从浅到深的目录规则。
+- `downstream` 的 `via` 指向一项受影响的依赖，`path` 指向触发这条最短影响链的文件。`prerequisite` 的 `via` 指向需要该前置任务的下游任务。跟随 `via` 可以找回原因链。
+
+清单由调用方维护，包含任务依赖和输入路径范围。工具将计划交给 CI 调度器，由调用方配置命令、缓存和任务资源。
+
+## 在 MoonBit 项目中使用
+
+```sh
+moon add sssssurf/moon-impact-plan@0.1.0
+```
+
+在调用方的 `moon.pkg` 中导入该包。
+
+```moonbit
+import {
+  "sssssurf/moon-impact-plan" @impact,
+}
+```
+
+```moonbit
+fn main {
+  let manifest =
+    #|{"version":1,"tasks":[{"id":"build","depends_on":[],"watches":["src/"]}]}
+  let plan = @impact.parse_manifest(manifest).plan(["src/main.mbt"])
+  println(plan.to_json().stringify())
+}
+```
+
+也可以用 `@impact.Graph::new` 直接传入任务数组，复用图索引生成多个计划。
+
+## 验证和许可证
+
+```sh
+moon check --target js --deny-warn
+moon build --target js --deny-warn
+moon test --target js --deny-warn
+python3 -B scripts/verify_cli.py
+python3 -B scripts/verify_oracle.py
+```
+
+[工程与验收说明](docs/verification.md)记录同类方案、算法、验证范围和 AI 辅助内容。[Apache-2.0](LICENSE)
