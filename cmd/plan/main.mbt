@@ -38,9 +38,12 @@ extern "js" fn stderr(text : String) -> Unit =
 let usage : String =
   #|Usage: moon-impact-plan plan MANIFEST [--reject-unmatched] -- [PATH...]
   #|       moon-impact-plan plan MANIFEST [--reject-unmatched] --changed-z FILE
+  #|       moon-impact-plan audit BASE CANDIDATE -- [PATH...]
+  #|       moon-impact-plan audit BASE CANDIDATE --changed-z FILE
   #|
-  #|Plans CI tasks from explicit paths or a NUL-delimited UTF-8 file (git diff -z).
-  #|Exit codes: 0 plan written, 2 invalid input, 3 plan written with unmatched paths in strict mode.
+  #|Read explicit paths or a NUL-delimited UTF-8 file (git diff -z).
+  #|Exit codes: 0 success, 2 invalid input, 3 unmatched paths in strict planning,
+  #|            4 baseline coverage lost in audit.
 
 ///|
 fn load_text(
@@ -102,7 +105,21 @@ fn run(args : ArrayView[String]) -> Int32 raise @impact.PlanError {
         0
       }
     }
-    _ => raise @impact.Invalid("expected plan MANIFEST; see --help")
+    ["audit", baseline, candidate, .. args] => {
+      let before = @impact.parse_manifest(load_text(baseline, strip_bom=true))
+      let after = @impact.parse_manifest(load_text(candidate, strip_bom=true))
+      let report = before.audit(after, changed_paths(args))
+      println(report.to_json().stringify())
+      if report.regressions.is_empty() {
+        0
+      } else {
+        4
+      }
+    }
+    _ =>
+      raise @impact.Invalid(
+        "expected plan MANIFEST or audit BASE CANDIDATE; see --help",
+      )
   }
 }
 
