@@ -35,7 +35,7 @@ git diff --name-only --no-renames -z BASE HEAD > changed.z &&
   node _build/js/debug/build/cmd/plan/plan.js plan examples/monorepo.json --reject-unmatched --changed-z changed.z
 ```
 
-CLI 成功时在标准输出写单行 JSON。退出码 `0` 表示计划已生成，`2` 表示输入错误并在标准错误写结构化诊断，`3` 表示严格模式下存在未映射路径且计划已写出。CI 可按自身策略在退出码 `3` 时切换到完整构建或要求补充路径规则。CLI 处理 UTF-8 文件，每个输入文件最大 8 MiB。
+CLI 成功时在标准输出写单行 JSON。退出码 `0` 表示计划已生成，`2` 表示输入错误并在标准错误写结构化诊断，`3` 表示严格模式下存在未映射路径且计划已写出。CI 可按自身策略在退出码 `3` 时切换到完整构建或要求补充路径规则。CLI 读取不超过 8 MiB 的 UTF-8 普通文件，文件缺失、路径指向目录或文件超过上限时返回 `2`。
 
 ## 清单和计划
 
@@ -60,7 +60,7 @@ CLI 成功时在标准输出写单行 JSON。退出码 `0` 表示计划已生成
 ## 在 MoonBit 项目中使用
 
 ```sh
-moon add sssssurf/moon-impact-plan@0.1.0
+moon add sssssurf/moon-impact-plan@0.1.1
 ```
 
 在调用方的 `moon.pkg` 中导入该包。

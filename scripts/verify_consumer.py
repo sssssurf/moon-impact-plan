@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 
 MODULE = "sssssurf/moon-impact-plan"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 EXAMPLE = '''fn main {
   let manifest =
     #|{"version":1,"tasks":[{"id":"build","depends_on":[],"watches":["src/"]}]}

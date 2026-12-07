@@ -6,23 +6,23 @@ extern "js" fn read_regular_file(path : String, limit : Int32) -> Bytes? =
   #|     const fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
   #|     try {
   #|       const stat = fs.fstatSync(fd);
-  #|       if (!stat.isFile() || stat.size > limit) return null;
+  #|       if (!stat.isFile() || stat.size > limit) return undefined;
   #|       const bytes = new Uint8Array(stat.size);
   #|       let offset = 0;
   #|       while (offset < bytes.length) {
   #|         const size = fs.readSync(fd, bytes, offset, bytes.length - offset, null);
-  #|         if (size === 0) return null;
+  #|         if (size === 0) return undefined;
   #|         offset += size;
   #|       }
   #|       const after = fs.fstatSync(fd);
   #|       if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs ||
-  #|           after.ctimeMs !== stat.ctimeMs) return null;
+  #|           after.ctimeMs !== stat.ctimeMs) return undefined;
   #|       return bytes;
   #|     } finally {
   #|       fs.closeSync(fd);
   #|     }
   #|   } catch {
-  #|     return null;
+  #|     return undefined;
   #|   }
   #| }
 
