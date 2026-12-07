@@ -1,6 +1,6 @@
 # Moon Impact Plan
 
-Moon Impact Plan 根据 Git 变更路径生成 CI 任务计划。它会给出直接命中的规则、下游任务的影响来源，以及空工作区执行所需的前置任务。输出按依赖分批，每批中的任务可并行执行。
+Moon Impact Plan 根据 Git 变更路径生成 CI 任务计划，也能审核修改任务清单后是否会漏跑原有任务。计划按依赖分批，每批中的任务可并行执行。计划和审核报告都给出任务入选的原因。
 
 适用于维护多个应用和共享库的仓库。核心库由 MoonBit 实现，零第三方包依赖，支持 JS、native、Wasm 和 Wasm GC。命令行以 Node.js 运行，使用少量 JavaScript 绑定读取本地文件。
 
@@ -37,6 +37,19 @@ git diff --name-only --no-renames -z BASE HEAD > changed.z &&
 
 CLI 成功时在标准输出写单行 JSON。退出码 `0` 表示计划已生成，`2` 表示输入错误并在标准错误写结构化诊断，`3` 表示严格模式下存在未映射路径且计划已写出。CI 可按自身策略在退出码 `3` 时切换到完整构建或要求补充路径规则。CLI 读取不超过 8 MiB 的 UTF-8 普通文件，文件缺失、路径指向目录或文件超过上限时返回 `2`。
 
+## 审核任务规则改动
+
+在同一批变更里，另一个文件可能碰巧触发同一项任务。要检查修改监视规则是否缩小了原有覆盖范围，`audit` 会分别用每一条路径重放基线和候选清单。下面用本仓库两个公开版本之间的真实 Git 变更，对照一份将 `cmd/` 错改为 `cmd/main/` 的候选规则。
+
+```sh
+git diff --name-only --no-renames -z v0.1.0 v0.1.1 -- > changed.z
+node _build/js/debug/build/cmd/plan/plan.js audit examples/rule-audit/baseline.json examples/rule-audit/candidate.json --changed-z changed.z
+```
+
+两份清单的整批计划选中相同的五项任务。逐路径审核检查了 8 条路径，发现单独修改 `cmd/plan/main.mbt` 时会漏掉 `cli-regression` 和下游的 `archive-consumer`，并返回退出码 `4`。对照清单和重放路径可核验这个结果。
+
+审核报告按路径提供 `checked_paths` 和 `regressions`。回归包括基线已覆盖的路径变为未映射（`path_uncovered`）、受影响任务缺失（`task_omitted`），以及受影响任务仅作为前置任务运行（`task_downgraded`）。任务诊断带原规则下的原因，降级诊断也给出候选规则下的前置关系。无回归时返回 `0`。判断范围以输入的路径为限。
+
 ## 清单和计划
 
 ```json
@@ -60,7 +73,7 @@ CLI 成功时在标准输出写单行 JSON。退出码 `0` 表示计划已生成
 ## 在 MoonBit 项目中使用
 
 ```sh
-moon add sssssurf/moon-impact-plan@0.1.1
+moon add sssssurf/moon-impact-plan@0.2.0
 ```
 
 在调用方的 `moon.pkg` 中导入该包。
@@ -81,6 +94,7 @@ fn main {
 ```
 
 也可以用 `@impact.Graph::new` 直接传入任务数组，复用图索引生成多个计划。
+两个已经验证的图可以通过 `baseline.audit(candidate, paths)` 得到审核报告。
 
 ## 验证和许可证
 

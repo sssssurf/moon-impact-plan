@@ -8,12 +8,17 @@ from zipfile import ZipFile
 
 
 MODULE = "sssssurf/moon-impact-plan"
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 EXAMPLE = '''fn main {
   let manifest =
     #|{"version":1,"tasks":[{"id":"build","depends_on":[],"watches":["src/"]}]}
-  let plan = @impact.parse_manifest(manifest).plan(["src/main.mbt"])
+  let empty =
+    #|{"version":1,"tasks":[]}
+  let graph = @impact.parse_manifest(manifest)
+  let plan = graph.plan(["src/main.mbt"])
   println(plan.to_json().stringify())
+  let report = graph.audit(@impact.parse_manifest(empty), ["src/main.mbt"])
+  println(report.to_json().stringify())
 }
 '''
 EXPECTED = {
@@ -23,6 +28,17 @@ EXPECTED = {
         "reason": {"kind": "direct", "path": "src/main.mbt", "watch": "src/"},
     }]],
     "unmatched": [],
+}
+EXPECTED_AUDIT = {
+    "version": 1,
+    "checked_paths": 1,
+    "regressions": [
+        {"kind": "path_uncovered", "path": "src/main.mbt"},
+        {
+            "kind": "task_omitted", "path": "src/main.mbt", "task": "build",
+            "baseline_reason": {"kind": "direct", "path": "src/main.mbt", "watch": "src/"},
+        },
+    ],
 }
 
 
@@ -70,7 +86,7 @@ def main():
             run(consumer, "add", f"{MODULE}@{VERSION}")
 
         output = run(consumer, "run", "--target", "js", "--deny-warn", ".")
-        assert json.loads(output) == EXPECTED, output
+        assert [json.loads(line) for line in output.splitlines()] == [EXPECTED, EXPECTED_AUDIT], output
     print(f"Fresh consumer verified {MODULE}@{VERSION} from " + (
         "the release archive." if args.archive else "Mooncakes."
     ))

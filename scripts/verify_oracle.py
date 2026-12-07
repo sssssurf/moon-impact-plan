@@ -84,7 +84,7 @@ def verify(spec, changed, report):
             raise AssertionError(("prerequisite witness never reaches an affected task", key))
 
 
-def verify_audit(base, candidate, paths, report):
+def reference_audit(base, candidate, paths):
     expected = set()
     for path in sorted(set(paths)):
         _, old_unknown, _, old_affected, _ = reference(base, [path])
@@ -99,6 +99,10 @@ def verify_audit(base, candidate, paths, report):
                 expected.add(("task_omitted", path, key))
             elif key not in new_affected:
                 expected.add(("task_downgraded", path, key))
+    return expected
+
+
+def verify_audit(expected, paths, report):
     actual = [
         (item["kind"], item["path"], item.get("task"))
         for item in report["regressions"]
@@ -145,17 +149,12 @@ def main():
                 for task in graph["tasks"]
             ]}
             candidate_path.write_text(json.dumps(candidate, ensure_ascii=False), encoding="utf-8")
-            stages = [reference(graph, [path]) for path in set(paths)]
-            updated = [reference(candidate, [path]) for path in set(paths)]
-            loses_coverage = any(
-                (not prior[1] and current[1]) or not prior[3].keys() <= current[3].keys()
-                for prior, current in zip(stages, updated)
-            )
+            expected = reference_audit(graph, candidate, paths)
             audit = invoke(
                 "audit", manifest, candidate_path, "--", *paths,
-                status=4 if loses_coverage else 0,
+                status=4 if expected else 0,
             )
-            verify_audit(graph, candidate, paths, audit)
+            verify_audit(expected, paths, audit)
 
     print("Independent reference matched 48 DAGs, 48 input permutations, and 48 manifest audits.")
 
