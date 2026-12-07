@@ -22,6 +22,7 @@ struct Node {
 ///|
 pub struct Graph {
   priv nodes : Array[Node]
+  priv layers : Array[Array[Int32]]
 }
 
 ///|
@@ -88,5 +89,5 @@ pub fn Graph::new(tasks : Array[Task]) -> Graph raise PlanError {
       previous = Some(dependency)
     }
   }
-  { nodes, }
+  { nodes, layers: build_layers(nodes), }
 }
