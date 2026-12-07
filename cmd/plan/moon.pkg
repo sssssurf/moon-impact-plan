@@ -1,0 +1,9 @@
+import {
+  "sssssurf/moon-impact-plan" @impact,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "js"
+
+pkgtype(kind: "executable")

@@ -1,0 +1,118 @@
+///|
+extern "js" fn read_regular_file(path : String, limit : Int32) -> Bytes? =
+  #| (path, limit) => {
+  #|   const fs = require('node:fs');
+  #|   try {
+  #|     const fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+  #|     try {
+  #|       const stat = fs.fstatSync(fd);
+  #|       if (!stat.isFile() || stat.size > limit) return null;
+  #|       const bytes = new Uint8Array(stat.size);
+  #|       let offset = 0;
+  #|       while (offset < bytes.length) {
+  #|         const size = fs.readSync(fd, bytes, offset, bytes.length - offset, null);
+  #|         if (size === 0) return null;
+  #|         offset += size;
+  #|       }
+  #|       const after = fs.fstatSync(fd);
+  #|       if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs ||
+  #|           after.ctimeMs !== stat.ctimeMs) return null;
+  #|       return bytes;
+  #|     } finally {
+  #|       fs.closeSync(fd);
+  #|     }
+  #|   } catch {
+  #|     return null;
+  #|   }
+  #| }
+
+///|
+extern "js" fn set_exit_code(code : Int32) -> Unit =
+  #| (code) => { process.exitCode = code; }
+
+///|
+extern "js" fn stderr(text : String) -> Unit =
+  #| (text) => { console.error(text); }
+
+///|
+let usage : String =
+  #|Usage: moon-impact-plan plan MANIFEST [--reject-unmatched] -- [PATH...]
+  #|       moon-impact-plan plan MANIFEST [--reject-unmatched] --changed-z FILE
+  #|
+  #|Plans CI tasks from explicit paths or a NUL-delimited UTF-8 file (git diff -z).
+  #|Exit codes: 0 plan written, 2 invalid input, 3 plan written with unmatched paths in strict mode.
+
+///|
+fn load_text(
+  path : String,
+  preserve_bom~ : Bool = false,
+) -> String raise @impact.PlanError {
+  let filename = Json(path).stringify()
+  guard read_regular_file(path, 8 * 1024 * 1024) is Some(bytes) else {
+    raise @impact.Invalid(
+      "cannot read a stable regular file up to 8 MiB at " + filename,
+    )
+  }
+  @utf8.decode(bytes[:], ignore_bom=preserve_bom) catch {
+    _ => raise @impact.Invalid("invalid UTF-8 in " + filename)
+  }
+}
+
+///|
+fn changed_paths(
+  args : ArrayView[String],
+) -> Array[String] raise @impact.PlanError {
+  match args {
+    ["--", .. paths] => paths.to_owned()
+    ["--changed-z", file] => {
+      let text = load_text(file, preserve_bom=true)
+      if text.is_empty() {
+        return []
+      }
+      guard text.strip_suffix("\u{0}") is Some(entries) else {
+        raise @impact.Invalid("changed path file must end with a NUL byte")
+      }
+      entries.split("\u{0}").map(path => path.to_owned()).to_array()
+    }
+    _ =>
+      raise @impact.Invalid(
+        "expected -- followed by paths, or --changed-z FILE; see --help",
+      )
+  }
+}
+
+///|
+fn run(args : ArrayView[String]) -> Int32 raise @impact.PlanError {
+  match args {
+    ["--help"] => {
+      println(usage)
+      0
+    }
+    ["plan", manifest, .. options] => {
+      let (strict, paths) = match options {
+        ["--reject-unmatched", .. paths] => (true, paths)
+        _ => (false, options)
+      }
+      let graph = @impact.parse_manifest(load_text(manifest))
+      let result = graph.plan(changed_paths(paths))
+      println(result.to_json().stringify())
+      if strict && !result.unmatched.is_empty() {
+        3
+      } else {
+        0
+      }
+    }
+    _ => raise @impact.Invalid("expected plan MANIFEST; see --help")
+  }
+}
+
+///|
+fn main {
+  let code = run(@env.args()[2:]) catch {
+    error => {
+      stderr(error.to_json().stringify())
+      2
+    }
+  }
+  set_exit_code(code)
+}

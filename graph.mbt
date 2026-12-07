@@ -6,7 +6,7 @@ pub(all) struct Task {
 }
 
 ///|
-pub suberror PlanError {
+pub(all) suberror PlanError {
   Invalid(String)
   Cycle(Array[String])
 }
