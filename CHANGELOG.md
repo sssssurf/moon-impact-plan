@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- Return a structured input diagnostic and exit code 2 for missing, unreadable, non-regular, or oversized manifest and changed-path inputs.
+- Exercise these failure cases through the built Node.js CLI.
+
 ## 0.1.0
 
 - Build and validate a reusable CI task graph from a versioned manifest.

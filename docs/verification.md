@@ -23,7 +23,7 @@
 
 - [README](../README.md) 包含安装、输入输出约定、公开库调用和三种正常使用场景。
 - [单元测试](../plan_wbtest.mbt) 覆盖影响方向、前置依赖、最短见证、空输入、无映射路径和 1,500 节点链。其他测试覆盖循环、清单结构和版本化输出。
-- [CLI 复验](../scripts/verify_cli.py) 用独立 Git 仓库产生跨目录重命名的真实 NUL 分隔输入，另查退出码、错误诊断和 UTF-8 路径。
+- [CLI 复验](../scripts/verify_cli.py) 用独立 Git 仓库产生跨目录重命名的真实 NUL 分隔输入，另查退出码、错误诊断和 UTF-8 路径。0.1.1 增加缺失文件、目录和超限文件的错误复测。
 - [独立算法对照](../scripts/verify_oracle.py) 用全图多轮扫描计算集合和批次，并检查每条见证。固定种子生成 48 个 DAG，每个再打乱顺序复跑一次。
 - [独立消费者复验](../scripts/verify_consumer.py) 从本地发布归档或固定的 Mooncakes 版本安装，在单独模块运行 README 中的公开 API 示例。
 - [CI 工作流](../.github/workflows/ci.yml) 在四个 MoonBit 后端执行检查、构建与测试。JS 作业额外跑 CLI、独立对照、格式与接口检查。
