@@ -1,0 +1,120 @@
+"""Compare the planner with a slow fixed-point reference and verify witnesses."""
+import json
+from pathlib import Path
+import random
+import tempfile
+
+from verify_cli import invoke, reasons, tasks
+
+
+def matches(rule, path):
+    return path.startswith(rule) if rule.endswith("/") else rule == path
+
+
+def reference(spec, changed):
+    declarations = {task["id"]: task for task in spec["tasks"]}
+    dependencies = {key: set(task["depends_on"]) for key, task in declarations.items()}
+    direct = {
+        key: {path for path in changed for rule in task["watches"] if matches(rule, path)}
+        for key, task in declarations.items()
+    }
+    distances = {key: 0 for key, clues in direct.items() if clues}
+    distance = 0
+    while True:
+        next_layer = {
+            key for key, parents in dependencies.items()
+            if key not in distances and parents.intersection(distances)
+        }
+        if not next_layer:
+            break
+        distance += 1
+        distances.update(dict.fromkeys(next_layer, distance))
+
+    selected = set(distances)
+    while True:
+        expanded = selected.union(*(dependencies[key] for key in selected))
+        if selected == expanded:
+            break
+        selected = expanded
+
+    stages = []
+    pending = selected.copy()
+    while pending:
+        stage = sorted(key for key in pending if not dependencies[key].intersection(pending))
+        assert stage
+        pending.difference_update(stage)
+        stages.append(stage)
+
+    all_mapped = set().union(*direct.values())
+    return stages, sorted(set(changed) - all_mapped), direct, distances, dependencies
+
+
+def verify(spec, changed, report):
+    stages, unmatched, direct, distances, prerequisites = reference(spec, changed)
+    assert report["version"] == 1
+    assert tasks(report) == stages, (spec, changed, report, stages)
+    assert report["unmatched"] == unmatched
+    explanation = reasons(report)
+
+    for key, reason in explanation.items():
+        if direct[key]:
+            assert reason["kind"] == "direct"
+            assert reason["path"] == min(direct[key])
+            assert matches(reason["watch"], reason["path"])
+            continue
+        if key in distances:
+            assert reason["kind"] == "downstream"
+            via = reason["via"]
+            assert via in prerequisites[key]
+            assert distances[via] + 1 == distances[key]
+            assert explanation[via]["path"] == reason["path"]
+            continue
+
+        # Follow prerequisite witnesses until an affected consumer is reached.
+        current = key
+        for _ in explanation:
+            step = explanation[current]
+            assert step["kind"] == "prerequisite"
+            via = step["via"]
+            assert current in prerequisites[via]
+            if via in distances:
+                break
+            current = via
+        else:
+            raise AssertionError(("prerequisite witness never reaches an affected task", key))
+
+
+def main():
+    rng = random.Random(20261207)
+    files = [f"src/{name}/{leaf}" for name in "abc" for leaf in ("x", "yz", "🔧")]
+    rules = files + ["src/a/", "src/b/", "src/c/", "src/"]
+    with tempfile.TemporaryDirectory() as temporary:
+        manifest = Path(temporary) / "generated.json"
+        for case in range(48):
+            ids = [f"task{i}" for i in range(case % 23)]
+            graph = {"version": 1, "tasks": [
+                {
+                    "id": node,
+                    "depends_on": [parent for parent in ids[:index] if rng.random() < 0.2],
+                    "watches": rng.sample(rules, rng.randrange(4)),
+                }
+                for index, node in enumerate(ids)
+            ]}
+            paths = rng.choices(files + ["srcx/a/x", "other", "src/a"], k=case % 11)
+            manifest.write_text(json.dumps(graph, ensure_ascii=False), encoding="utf-8")
+            result = invoke("plan", manifest, "--", *paths)
+            verify(graph, paths, result)
+
+            rng.shuffle(graph["tasks"])
+            for entry in graph["tasks"]:
+                rng.shuffle(entry["depends_on"])
+                rng.shuffle(entry["watches"])
+            rng.shuffle(paths)
+            manifest.write_text(json.dumps(graph, ensure_ascii=False), encoding="utf-8")
+            assert invoke("plan", manifest, "--", *paths) == result, case
+
+    print("Independent reference matched 48 generated DAGs and 48 input permutations.")
+
+
+if __name__ == "__main__":
+    main()
