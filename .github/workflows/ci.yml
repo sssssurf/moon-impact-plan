@@ -41,3 +41,8 @@ jobs:
         run: |
           python3 -B scripts/verify_cli.py
           python3 -B scripts/verify_oracle.py
+      - name: Run a fresh consumer from the release archive
+        if: matrix.target == 'js'
+        run: |
+          moon package --frozen
+          python3 -B scripts/verify_consumer.py --archive _build/publish/sssssurf-moon-impact-plan-0.1.0.zip
