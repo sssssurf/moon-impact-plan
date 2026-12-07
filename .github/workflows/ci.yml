@@ -1,0 +1,43 @@
+name: Verify Moon Impact Plan
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  moonbit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [js, native, wasm, wasm-gc]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: matrix.target == 'js'
+        with:
+          node-version: '24'
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Check, build and test
+        env:
+          MOONBIT_TARGET: ${{ matrix.target }}
+        run: |
+          moon version --all
+          moon check --target "$MOONBIT_TARGET" --frozen --deny-warn
+          moon build --target "$MOONBIT_TARGET" --frozen --deny-warn
+          moon test --target "$MOONBIT_TARGET" --frozen --deny-warn
+      - name: Check formatting and public interface
+        if: matrix.target == 'js'
+        run: |
+          moon fmt --check
+          moon info
+          git diff --exit-code -- pkg.generated.mbti
+      - name: Exercise CLI and independent reference
+        if: matrix.target == 'js'
+        run: |
+          python3 -B scripts/verify_cli.py
+          python3 -B scripts/verify_oracle.py

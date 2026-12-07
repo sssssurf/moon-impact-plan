@@ -1,0 +1,52 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "sssssurf/moon-impact-plan"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn parse_manifest(String) -> Graph raise PlanError
+
+// Errors
+pub(all) suberror PlanError {
+  Invalid(String)
+  Cycle(Array[String])
+}
+pub fn PlanError::to_json(Self) -> @json.Json
+
+// Types and methods
+pub(all) struct Entry {
+  task : String
+  reason : Reason
+}
+
+pub struct Graph {
+  // private fields
+}
+pub fn Graph::new(Array[Task]) -> Self raise PlanError
+pub fn Graph::plan(Self, Array[String]) -> Plan raise PlanError
+
+type Node
+
+pub(all) struct Plan {
+  stages : Array[Array[Entry]]
+  unmatched : Array[String]
+}
+pub fn Plan::to_json(Self) -> @json.Json
+
+pub(all) enum Reason {
+  Direct(String, String)
+  Downstream(String, String)
+  Prerequisite(String)
+}
+
+pub(all) struct Task {
+  id : String
+  depends_on : Array[String]
+  watches : Array[String]
+}
+
+// Type aliases
+
+// Traits
