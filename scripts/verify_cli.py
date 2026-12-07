@@ -60,6 +60,41 @@ def test_real_rename(directory):
     assert reasons(report)["docs"]["path"] == "docs/契约 v1.json"
 
 
+def test_rule_audit(directory):
+    baseline = ROOT / "examples/rule-audit/baseline.json"
+    candidate = ROOT / "examples/rule-audit/candidate.json"
+    source = "cmd/plan/main.mbt"
+    reference = "scripts/verify_cli.py"
+    changed = directory / "audit.z"
+    changed.write_bytes(f"{reference}\0{source}\0{source}\0".encode())
+
+    before = invoke("plan", baseline, "--", source, reference)
+    after = invoke("plan", candidate, "--", source, reference)
+    assert set(reasons(before)) == set(reasons(after)), (before, after)
+    assert before["unmatched"] == after["unmatched"] == []
+
+    audit = invoke("audit", baseline, candidate, "--changed-z", changed, status=4)
+    assert audit == {
+        "version": 1,
+        "checked_paths": 2,
+        "regressions": [
+            {
+                "kind": "task_omitted", "path": source, "task": "cli-regression",
+                "baseline_reason": {"kind": "direct", "path": source, "watch": "cmd/"},
+            },
+            {
+                "kind": "task_omitted", "path": source, "task": "archive-consumer",
+                "baseline_reason": {"kind": "downstream", "via": "cli-regression", "path": source},
+            },
+        ],
+    }, audit
+    assert invoke("audit", candidate, baseline, "--", source) == {
+        "version": 1, "checked_paths": 1, "regressions": [],
+    }
+    error = invoke("audit", baseline, candidate, "--", "../outside", status=2)
+    assert error["error"] == "invalid_input", error
+
+
 def main():
     example = invoke("plan", MANIFEST, "--", "apps/api/登录 handler.mbt")
     assert tasks(example) == [["contracts"], ["api", "web"], ["api-schema", "integration"]]
@@ -83,6 +118,7 @@ def main():
 
     with tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
+        test_rule_audit(directory)
         missing = directory / "missing.json"
         oversized = directory / "oversized.json"
         with oversized.open("wb") as stream:

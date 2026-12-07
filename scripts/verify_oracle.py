@@ -84,12 +84,37 @@ def verify(spec, changed, report):
             raise AssertionError(("prerequisite witness never reaches an affected task", key))
 
 
+def verify_audit(base, candidate, paths, report):
+    expected = set()
+    for path in sorted(set(paths)):
+        _, old_unknown, _, old_affected, _ = reference(base, [path])
+        stages, new_unknown, _, new_affected, _ = reference(candidate, [path])
+        if old_unknown:
+            continue
+        if new_unknown:
+            expected.add(("path_uncovered", path, None))
+        new_tasks = {key for stage in stages for key in stage}
+        for key in old_affected:
+            if key not in new_tasks:
+                expected.add(("task_omitted", path, key))
+            elif key not in new_affected:
+                expected.add(("task_downgraded", path, key))
+    actual = [
+        (item["kind"], item["path"], item.get("task"))
+        for item in report["regressions"]
+    ]
+    assert report["version"] == 1
+    assert report["checked_paths"] == len(set(paths))
+    assert len(actual) == len(expected) and set(actual) == expected, (report, expected)
+
+
 def main():
     rng = random.Random(20261207)
     files = [f"src/{name}/{leaf}" for name in "abc" for leaf in ("x", "yz", "🔧")]
     rules = files + ["src/a/", "src/b/", "src/c/", "src/"]
     with tempfile.TemporaryDirectory() as temporary:
         manifest = Path(temporary) / "generated.json"
+        candidate_path = Path(temporary) / "candidate.json"
         for case in range(48):
             ids = [f"task{i}" for i in range(case % 23)]
             graph = {"version": 1, "tasks": [
@@ -113,7 +138,26 @@ def main():
             manifest.write_text(json.dumps(graph, ensure_ascii=False), encoding="utf-8")
             assert invoke("plan", manifest, "--", *paths) == result, case
 
-    print("Independent reference matched 48 generated DAGs and 48 input permutations.")
+            candidate = {"version": 1, "tasks": [
+                {**task,
+                 "depends_on": [edge for edge in task["depends_on"] if rng.random() < 0.7],
+                 "watches": [rule for rule in task["watches"] if rng.random() < 0.7]}
+                for task in graph["tasks"]
+            ]}
+            candidate_path.write_text(json.dumps(candidate, ensure_ascii=False), encoding="utf-8")
+            stages = [reference(graph, [path]) for path in set(paths)]
+            updated = [reference(candidate, [path]) for path in set(paths)]
+            loses_coverage = any(
+                (not prior[1] and current[1]) or not prior[3].keys() <= current[3].keys()
+                for prior, current in zip(stages, updated)
+            )
+            audit = invoke(
+                "audit", manifest, candidate_path, "--", *paths,
+                status=4 if loses_coverage else 0,
+            )
+            verify_audit(graph, candidate, paths, audit)
+
+    print("Independent reference matched 48 DAGs, 48 input permutations, and 48 manifest audits.")
 
 
 if __name__ == "__main__":

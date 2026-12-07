@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "core-check",
+      "depends_on": [],
+      "watches": [
+        "audit.mbt",
+        "graph.mbt",
+        "layers.mbt",
+        "manifest.mbt",
+        "plan.mbt",
+        "report.mbt",
+        "watches.mbt",
+        "moon.mod",
+        "moon.pkg"
+      ]
+    },
+    {
+      "id": "cli-regression",
+      "depends_on": [
+        "core-check"
+      ],
+      "watches": [
+        "cmd/main/",
+        "scripts/verify_cli.py"
+      ]
+    },
+    {
+      "id": "archive-consumer",
+      "depends_on": [
+        "cli-regression"
+      ],
+      "watches": [
+        "scripts/verify_consumer.py"
+      ]
+    },
+    {
+      "id": "interface-check",
+      "depends_on": [],
+      "watches": [
+        "cmd/",
+        "pkg.generated.mbti"
+      ]
+    },
+    {
+      "id": "release-notes",
+      "depends_on": [],
+      "watches": [
+        ".github/workflows/ci.yml",
+        "README.md",
+        "CHANGELOG.md",
+        "docs/"
+      ]
+    }
+  ]
+}
