@@ -26,25 +26,33 @@ pub fn Graph::plan(
 ) -> Plan raise PlanError {
   let (hits, unmatched) = self.watches.match_paths(changed)
   let reasons = self.select(hits)
-  // Sparse selections sort only selected IDs. When the selection is dense,
-  // an ID-ordered scan avoids sorting most of the graph for one plan.
-  let indices = if reasons.length() <= self.nodes.length() / 4 {
-    let selected = reasons.keys().to_array()
-    selected.sort()
-    selected.iter()
-  } else {
-    Int32::until(0, self.nodes.length())
-  }
-  let stages : Array[Array[Entry]] = []
-  for index in indices {
-    if reasons.get(index) is Some(reason) {
-      let rank = self.ranks[index]
-      // Prerequisite closure guarantees every earlier rank has an entry.
-      while stages.length() <= rank {
-        stages.push([])
+  // Dense selections reuse the graph's stable ordering. Sparse selections
+  // sort only the affected tasks and prerequisites that the plan will emit.
+  if reasons.length() > self.nodes.length() / 4 {
+    let stages = self.layers.filter_map(layer => {
+      let entries = layer.filter_map(index => {
+        reasons
+        .get(index)
+        .map(reason => { task: self.nodes[index].id, reason, })
+      })
+      if entries.is_empty() {
+        None
+      } else {
+        Some(entries)
       }
-      stages[rank].push({ task: self.nodes[index].id, reason, })
+    })
+    return { stages, unmatched, }
+  }
+  let selected = reasons.keys().to_array()
+  selected.sort()
+  let stages : Array[Array[Entry]] = []
+  for index in selected {
+    let rank = self.ranks[index]
+    // Prerequisite closure guarantees every earlier rank has an entry.
+    while stages.length() <= rank {
+      stages.push([])
     }
+    stages[rank].push({ task: self.nodes[index].id, reason: reasons[index], })
   }
   { stages, unmatched, }
 }
