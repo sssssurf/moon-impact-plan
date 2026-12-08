@@ -26,14 +26,19 @@ pub fn Graph::plan(
 ) -> Plan raise PlanError {
   let (hits, unmatched) = self.watches.match_paths(changed)
   let reasons = self.select(hits)
+  let selected = reasons.keys().to_array()
+  selected.sort_by((left, right) => self.compare_stage_order(left, right))
   let stages = []
-  for layer in self.layers {
-    let entries = layer.filter_map(index => {
-      reasons.get(index).map(reason => { task: self.nodes[index].id, reason, })
-    })
-    if !entries.is_empty() {
-      stages.push(entries)
+  let mut stage : Array[Entry] = []
+  let mut previous_rank = -1
+  for index in selected {
+    let rank = self.ranks[index]
+    if rank != previous_rank {
+      stage = []
+      stages.push(stage)
+      previous_rank = rank
     }
+    stage.push({ task: self.nodes[index].id, reason: reasons[index], })
   }
   { stages, unmatched, }
 }

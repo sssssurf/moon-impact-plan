@@ -63,15 +63,7 @@ pub fn Graph::audit_with_coverage(
       .keys()
       .filter(index => !(before[index] is Prerequisite(_)))
       .to_array()
-    // Match the ordering of the baseline plan without building its empty layers.
-    affected.sort_by((left, right) => {
-      let order = self.ranks[left].compare(self.ranks[right])
-      if order == 0 {
-        left.compare(right)
-      } else {
-        order
-      }
-    })
+    affected.sort_by((left, right) => self.compare_stage_order(left, right))
     for index in affected {
       let task = self.nodes[index].id
       let baseline_reason = before[index]
