@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 
 MODULE = "sssssurf/moon-impact-plan"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 EXAMPLE = '''fn main {
   let manifest =
     #|{"version":1,"tasks":[{"id":"build","depends_on":[],"watches":["src/"]}]}
@@ -17,7 +17,7 @@ EXAMPLE = '''fn main {
   let graph = @impact.parse_manifest(manifest)
   let plan = graph.plan(["src/main.mbt"])
   println(plan.to_json().stringify())
-  let report = graph.audit(@impact.parse_manifest(empty), ["src/main.mbt"])
+  let report = graph.audit_with_coverage(@impact.parse_manifest(empty), ["src/main.mbt", "unknown"])
   println(report.to_json().stringify())
 }
 '''
@@ -31,7 +31,8 @@ EXPECTED = {
 }
 EXPECTED_AUDIT = {
     "version": 1,
-    "checked_paths": 1,
+    "checked_paths": 2,
+    "baseline_unmatched": ["unknown"],
     "regressions": [
         {"kind": "path_uncovered", "path": "src/main.mbt"},
         {

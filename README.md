@@ -50,6 +50,8 @@ node _build/js/debug/build/cmd/plan/plan.js audit examples/rule-audit/baseline.j
 
 审核报告按路径提供 `checked_paths` 和 `regressions`。回归包括基线已覆盖的路径变为未映射（`path_uncovered`）、受影响任务缺失（`task_omitted`），以及受影响任务仅作为前置任务运行（`task_downgraded`）。任务诊断带原规则下的原因，降级诊断也给出候选规则下的前置关系。无回归时返回 `0`。判断范围以输入的路径为限。
 
+CI 可以在两份清单之后增加 `--require-baseline-coverage`。严格审核在 JSON 中列出 `baseline_unmatched`，空输入或基线存在未映射路径时返回 `5`。同一次审核的回归仍会出现在报告中。基线覆盖完整时，存在回归返回 `4`，通过返回 `0`。审核遇到无效输入返回 `2`，标准错误的 `input` 字段标出 `baseline`、`candidate` 或 `changed_paths`。
+
 ## 清单和计划
 
 ```json
@@ -73,7 +75,7 @@ node _build/js/debug/build/cmd/plan/plan.js audit examples/rule-audit/baseline.j
 ## 在 MoonBit 项目中使用
 
 ```sh
-moon add sssssurf/moon-impact-plan@0.2.0
+moon add sssssurf/moon-impact-plan@0.3.0
 ```
 
 在调用方的 `moon.pkg` 中导入该包。
@@ -95,6 +97,7 @@ fn main {
 
 也可以用 `@impact.Graph::new` 直接传入任务数组，复用图索引生成多个计划。
 两个已经验证的图可以通过 `baseline.audit(candidate, paths)` 得到审核报告。
+需要列出基线未覆盖路径时，可以调用 `baseline.audit_with_coverage(candidate, paths)`。
 
 ## 验证和许可证
 
@@ -106,4 +109,4 @@ python3 -B scripts/verify_cli.py
 python3 -B scripts/verify_oracle.py
 ```
 
-[工程与验收说明](docs/verification.md)记录同类方案、算法、验证范围和 AI 辅助内容。[Apache-2.0](LICENSE)
+[验收说明与单命令复验](docs/acceptance.md)覆盖申报场景与五轮变更。[工程验证](docs/verification.md)记录同类方案、算法、验证范围和 AI 辅助内容。[Apache-2.0](LICENSE)

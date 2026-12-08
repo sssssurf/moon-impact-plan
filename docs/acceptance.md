@@ -1,0 +1,50 @@
+# 12 月赛项目验收说明
+
+项目为 Moon Impact Plan，验收版本为 `v0.3.0`。申报基线为 `v0.2.0`。核心交付是 MoonBit 任务计划库、Node.js CLI 和逐路径 CI 规则审核。报告覆盖输入路径、显式任务关系及监视规则，由调用方的 CI 执行计划。
+
+## 申报场景和复现
+
+| 场景 | 操作与预期结果 |
+| --- | --- |
+| 只改文档 | 用 `examples/monorepo.json` 计划 `README.md`，任务列表只有 `docs`。 |
+| 修改 API | 输入 `apps/api/handler.mbt`，按 `contracts → api / web → api-schema / integration` 分批，报告分别标出直接命中、下游和前置原因。 |
+| 审核 CI 规则改动 | 重放 `v0.1.0` 和 `v0.1.1` 间的 8 条真实路径。故意缩窄候选清单后，两份整批计划仍各含同样的 5 项任务。逐路径审核按预期指出 `cmd/plan/main.mbt` 会漏跑两项，恢复规则后通过。 |
+
+前两个场景由 CLI 回归脚本验证，第三个由独立 Git 历史回放脚本验证。[使用文档](../README.md) · [CLI 复验](../scripts/verify_cli.py) · [历史回放](../scripts/verify_history.py)
+
+## 从初审到验收的五轮开发
+
+| 轮次 | 改动与证据 |
+| --- | --- |
+| 1 | 严格审核输出基线缺失路径。空输入或基线覆盖不全时返回 `5`，并保留同一报告中已发现的回归。原 `audit` API 和默认 CLI JSON 契约保留。 |
+| 2 | 复用同一选任务逻辑，逐路径审核只遍历命中与相关任务。固定样本为 1,000 条路径、4,000 项任务，输出 1,500 项发现，`v0.2.0` 与当前版默认报告逐字节相同。本机 Windows、Node.js 24、MoonBit JS 调试构建，各运行 5 次的中位数为 0.209 秒和 0.155 秒。[基准脚本](../scripts/benchmark_audit.py) |
+| 3 | 审核输入错误带 `input` 标识，区分基线、候选和路径。缺失文件、畸形路径清单、两侧循环依赖均有命令行复测。 |
+| 4 | 在 GitHub CI 回放真实历史，用严格模式验证漏跑与修复。 |
+| 5 | 将四后端检查、构建、测试与回放合成单命令验收。对发布归档和 Mooncakes 精确版本用独立消费模块调用计划与严格审核 API。 |
+
+## 验收命令
+
+需要 Git、带全部历史标签的仓库、MoonBit 工具链、Node.js 24 和 Python 3。验收使用过 moonc `1.0.0-rc1`。
+
+```sh
+git clone https://github.com/sssssurf/moon-impact-plan.git
+cd moon-impact-plan
+git checkout v0.3.0
+python -B scripts/verify_acceptance.py
+```
+
+核对 Mooncakes 发布版。
+
+```sh
+moon update
+python -B scripts/verify_consumer.py --registry
+```
+
+## 对照公开验收要求
+
+- 核心和命令行由 MoonBit 实现，四后端运行检查、构建和回归。
+- 公开仓库保留提交、Issue、PR、发布和更新记录。
+- README 提供安装、使用示例、输出约定和退出码，独立脚本覆盖核心功能。
+- 发布至 Mooncakes，采用 Apache-2.0 许可，同类方案和 AI 辅助范围有明确记录。
+
+[公开参赛流程与验收要求](https://moonbitlang.github.io/Hackathon2026/#process) · [赛事章程](https://bxup9uklfcb.feishu.cn/wiki/Dx4Bwd6D1i3GfHkajQCcF7SznEd) · [开源许可证](../LICENSE) · [同类方案和 AI 辅助记录](verification.md)

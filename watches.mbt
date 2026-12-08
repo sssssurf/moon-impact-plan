@@ -27,11 +27,10 @@ fn WatchIndex::new(tasks : Array[Task]) -> WatchIndex {
 fn WatchIndex::match_paths(
   self : WatchIndex,
   changed : Array[String],
-  task_count : Int32,
-) -> (Array[PathHit?], Array[String]) raise PlanError {
+) -> (Map[Int32, PathHit], Array[String]) raise PlanError {
   let ordered = changed.copy()
   ordered.sort_by(String::lexical_compare)
-  let hits = Array::make(task_count, None)
+  let hits : Map[Int32, PathHit] = Map([])
   let unmatched = []
   let mut previous = None
   for path in ordered {
@@ -39,24 +38,7 @@ fn WatchIndex::match_paths(
       continue
     }
     previous = Some(path)
-    guard valid_path(path[:]) else {
-      raise Invalid("invalid changed path " + Json(path).stringify())
-    }
-    let mut matched = self.record(path, path, hits)
-    // A directory rule has a final slash. Only proper whole-component
-    // prefixes can match, so "lib/" cannot select "library/file".
-    let components = path.split("/")
-    if components.next() is Some(first) {
-      let mut directory = first.to_owned()
-      for component in components {
-        directory = directory + "/"
-        if self.record(directory, path, hits) {
-          matched = true
-        }
-        directory = directory + component.to_owned()
-      }
-    }
-    if !matched {
+    if !self.match_path(path, hits) {
       unmatched.push(path)
     }
   }
@@ -64,16 +46,41 @@ fn WatchIndex::match_paths(
 }
 
 ///|
+fn WatchIndex::match_path(
+  self : WatchIndex,
+  path : String,
+  hits : Map[Int32, PathHit],
+) -> Bool raise PlanError {
+  guard valid_path(path[:]) else {
+    raise Invalid("invalid changed path " + Json(path).stringify())
+  }
+  let mut matched = self.record(path, path, hits)
+  // Only whole-component prefixes can match a directory rule.
+  let components = path.split("/")
+  if components.next() is Some(first) {
+    let mut directory = first.to_owned()
+    for component in components {
+      directory = directory + "/"
+      if self.record(directory, path, hits) {
+        matched = true
+      }
+      directory = directory + component.to_owned()
+    }
+  }
+  matched
+}
+
+///|
 fn WatchIndex::record(
   self : WatchIndex,
   watch : String,
   path : String,
-  hits : Array[PathHit?],
+  hits : Map[Int32, PathHit],
 ) -> Bool {
   guard self.rules.get(watch) is Some(tasks) else { return false }
   for index in tasks {
-    if hits[index] is None {
-      hits[index] = Some({ path, watch, })
+    if !hits.contains(index) {
+      hits[index] = { path, watch, }
     }
   }
   true

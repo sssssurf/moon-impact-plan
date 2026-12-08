@@ -16,6 +16,12 @@ pub(all) suberror PlanError {
 pub fn PlanError::to_json(Self) -> @json.Json
 
 // Types and methods
+pub(all) struct AuditCoverage {
+  report : AuditReport
+  baseline_unmatched : Array[String]
+}
+pub fn AuditCoverage::to_json(Self) -> @json.Json
+
 pub(all) struct AuditReport {
   checked_paths : Int32
   regressions : Array[Regression]
@@ -31,6 +37,7 @@ pub struct Graph {
   // private fields
 }
 pub fn Graph::audit(Self, Self, Array[String]) -> AuditReport raise PlanError
+pub fn Graph::audit_with_coverage(Self, Self, Array[String]) -> AuditCoverage raise PlanError
 pub fn Graph::new(Array[Task]) -> Self raise PlanError
 pub fn Graph::plan(Self, Array[String]) -> Plan raise PlanError
 

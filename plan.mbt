@@ -24,16 +24,33 @@ pub fn Graph::plan(
   self : Graph,
   changed : Array[String],
 ) -> Plan raise PlanError {
-  let (hits, unmatched) = self.watches.match_paths(changed, self.nodes.length())
-  let reasons : Array[Reason?] = Array::make(self.nodes.length(), None)
-  let queue : Array[Int32] = []
-  let roots = []
-  for index, hit in hits {
-    if hit is Some({ path, watch, }) {
-      reasons[index] = Some(Direct(path, watch))
-      queue.push(index)
-      roots.push(path)
+  let (hits, unmatched) = self.watches.match_paths(changed)
+  let reasons = self.select(hits)
+  let stages = []
+  for layer in self.layers {
+    let entries = layer.filter_map(index => {
+      reasons.get(index).map(reason => { task: self.nodes[index].id, reason, })
+    })
+    if !entries.is_empty() {
+      stages.push(entries)
     }
+  }
+  { stages, unmatched, }
+}
+
+///|
+fn Graph::select(
+  self : Graph,
+  hits : Map[Int32, PathHit],
+) -> Map[Int32, Reason] {
+  let reasons : Map[Int32, Reason] = Map([])
+  let queue = hits.keys().to_array()
+  queue.sort()
+  let roots = []
+  for index in queue {
+    let { path, watch, } = hits[index]
+    reasons[index] = Direct(path, watch)
+    roots.push(path)
   }
 
   // All direct hits enter the queue before traversal. A direct reason wins
@@ -43,8 +60,8 @@ pub fn Graph::plan(
     let node = self.nodes[index]
     let root_path = roots[cursor]
     for dependent in node.dependents {
-      if reasons[dependent] is None {
-        reasons[dependent] = Some(Downstream(node.id, root_path))
+      if !reasons.contains(dependent) {
+        reasons[dependent] = Downstream(node.id, root_path)
         queue.push(dependent)
         roots.push(root_path)
       }
@@ -57,21 +74,12 @@ pub fn Graph::plan(
     let index = queue[cursor]
     let node = self.nodes[index]
     for dependency in node.dependencies {
-      if reasons[dependency] is None {
-        reasons[dependency] = Some(Prerequisite(node.id))
+      if !reasons.contains(dependency) {
+        reasons[dependency] = Prerequisite(node.id)
         queue.push(dependency)
       }
     }
   }
 
-  let stages = []
-  for layer in self.layers {
-    let entries = layer.filter_map(index => {
-      reasons[index].map(reason => { task: self.nodes[index].id, reason, })
-    })
-    if !entries.is_empty() {
-      stages.push(entries)
-    }
-  }
-  { stages, unmatched, }
+  reasons
 }
