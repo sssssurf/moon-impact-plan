@@ -12,6 +12,12 @@ pub(all) struct AuditReport {
 }
 
 ///|
+pub(all) struct AuditCoverage {
+  report : AuditReport
+  baseline_unmatched : Array[String]
+}
+
+///|
 /// Compare CI rules one path at a time so that a second changed file cannot
 /// hide a task that the candidate rules would miss on its own.
 pub fn Graph::audit(
@@ -19,9 +25,20 @@ pub fn Graph::audit(
   candidate : Graph,
   paths : Array[String],
 ) -> AuditReport raise PlanError {
+  self.audit_with_coverage(candidate, paths).report
+}
+
+///|
+/// Audit and identify paths for which the baseline provides no coverage.
+pub fn Graph::audit_with_coverage(
+  self : Graph,
+  candidate : Graph,
+  paths : Array[String],
+) -> AuditCoverage raise PlanError {
   let ordered = paths.copy()
   ordered.sort_by(String::lexical_compare)
   let regressions = []
+  let baseline_unmatched = []
   let mut previous = None
   let mut checked_paths = 0
   for path in ordered {
@@ -32,6 +49,7 @@ pub fn Graph::audit(
     let before = self.plan([path])
     checked_paths += 1
     if !before.unmatched.is_empty() {
+      baseline_unmatched.push(path)
       continue
     }
     let after = candidate.plan([path])
@@ -61,5 +79,5 @@ pub fn Graph::audit(
       }
     }
   }
-  { checked_paths, regressions, }
+  { report: { checked_paths, regressions, }, baseline_unmatched, }
 }

@@ -28,7 +28,27 @@ fn reason_json(reason : Reason) -> Json {
 ///|
 /// Convert path-level coverage changes to the version-1 audit format.
 pub fn AuditReport::to_json(self : AuditReport) -> Json {
-  let regressions : Array[Json] = self.regressions.map(regression => {
+  {
+    "version": 1,
+    "checked_paths": self.checked_paths,
+    "regressions": audit_regressions_json(self.regressions),
+  }
+}
+
+///|
+/// Serialize the same report with its baseline path coverage.
+pub fn AuditCoverage::to_json(self : AuditCoverage) -> Json {
+  {
+    "version": 1,
+    "checked_paths": self.report.checked_paths,
+    "baseline_unmatched": Json(self.baseline_unmatched),
+    "regressions": audit_regressions_json(self.report.regressions),
+  }
+}
+
+///|
+fn audit_regressions_json(regressions : Array[Regression]) -> Json {
+  let entries : Array[Json] = regressions.map(regression => {
     match regression {
       PathUncovered(path) => { "kind": "path_uncovered", "path": path }
       TaskOmitted(path, task, reason) =>
@@ -48,11 +68,7 @@ pub fn AuditReport::to_json(self : AuditReport) -> Json {
         }
     }
   })
-  {
-    "version": 1,
-    "checked_paths": self.checked_paths,
-    "regressions": Json::array(regressions),
-  }
+  Json::array(entries)
 }
 
 ///|

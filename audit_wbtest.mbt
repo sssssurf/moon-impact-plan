@@ -68,3 +68,18 @@ test "an invalid path fails the audit even when the baseline is empty" {
   }
   assert_true(rejected)
 }
+
+///|
+test "audit exposes paths the baseline cannot prove, even if the candidate covers them" {
+  let before = Graph::new([{ id: "a", depends_on: [], watches: ["src/a"], }])
+  let after = Graph::new([{ id: "a", depends_on: [], watches: ["src/b"], }])
+  let result = before.audit_with_coverage(after, [
+    "src/c", "src/b", "src/a", "src/b",
+  ])
+  assert_true(result.baseline_unmatched == ["src/b", "src/c"])
+  assert_true(result.report.checked_paths == 3)
+  assert_true(
+    result.report.regressions
+    is [PathUncovered("src/a"), TaskOmitted("src/a", "a", _)],
+  )
+}
