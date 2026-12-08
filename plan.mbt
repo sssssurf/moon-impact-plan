@@ -26,19 +26,25 @@ pub fn Graph::plan(
 ) -> Plan raise PlanError {
   let (hits, unmatched) = self.watches.match_paths(changed)
   let reasons = self.select(hits)
-  let selected = reasons.keys().to_array()
-  selected.sort_by((left, right) => self.compare_stage_order(left, right))
-  let stages = []
-  let mut stage : Array[Entry] = []
-  let mut previous_rank = -1
-  for index in selected {
-    let rank = self.ranks[index]
-    if rank != previous_rank {
-      stage = []
-      stages.push(stage)
-      previous_rank = rank
+  // Sparse selections sort only selected IDs. When the selection is dense,
+  // an ID-ordered scan avoids sorting most of the graph for one plan.
+  let indices = if reasons.length() <= self.nodes.length() / 4 {
+    let selected = reasons.keys().to_array()
+    selected.sort()
+    selected.iter()
+  } else {
+    Int32::until(0, self.nodes.length())
+  }
+  let stages : Array[Array[Entry]] = []
+  for index in indices {
+    if reasons.get(index) is Some(reason) {
+      let rank = self.ranks[index]
+      // Prerequisite closure guarantees every earlier rank has an entry.
+      while stages.length() <= rank {
+        stages.push([])
+      }
+      stages[rank].push({ task: self.nodes[index].id, reason, })
     }
-    stage.push({ task: self.nodes[index].id, reason: reasons[index], })
   }
   { stages, unmatched, }
 }

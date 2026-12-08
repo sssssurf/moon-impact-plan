@@ -31,6 +31,30 @@ test "sparse planning keeps the longest prerequisite chain and task ID order" {
 }
 
 ///|
+test "dense and sparse plans use the same stage ordering" {
+  let selected : Array[Task] = [
+    { id: "b-root", depends_on: [], watches: [], },
+    { id: "a-root", depends_on: [], watches: [], },
+    { id: "compile", depends_on: ["b-root", "a-root"], watches: ["src/"], },
+    { id: "z-test", depends_on: ["compile"], watches: [], },
+    { id: "a-test", depends_on: ["compile"], watches: [], },
+  ]
+  let dense = Graph::new(selected)
+  let mostly_unrelated = selected.copy()
+  for number in 0..<36 {
+    mostly_unrelated.push({
+      id: "unrelated-" + number.to_string(),
+      depends_on: [],
+      watches: ["docs/"],
+    })
+  }
+  let sparse = Graph::new(mostly_unrelated)
+  assert_true(
+    dense.plan(["src/a"]).to_json() == sparse.plan(["src/a"]).to_json(),
+  )
+}
+
+///|
 test "cycle report omits an acyclic path leading into the cycle" {
   let cycle = try {
     ignore(
