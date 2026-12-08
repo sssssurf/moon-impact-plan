@@ -22,6 +22,8 @@ struct Node {
 pub struct Graph {
   priv nodes : Array[Node]
   priv layers : Array[Array[Int32]]
+  priv ranks : Array[Int32]
+  priv positions : Map[String, Int32]
   priv watches : WatchIndex
 }
 
@@ -89,5 +91,12 @@ pub fn Graph::new(tasks : Array[Task]) -> Graph raise PlanError {
       previous = Some(dependency)
     }
   }
-  { nodes, layers: build_layers(nodes), watches: WatchIndex::new(ordered), }
+  let layers = build_layers(nodes)
+  let ranks = Array::make(nodes.length(), 0)
+  for rank, layer in layers {
+    for index in layer {
+      ranks[index] = rank
+    }
+  }
+  { nodes, layers, ranks, positions, watches: WatchIndex::new(ordered), }
 }

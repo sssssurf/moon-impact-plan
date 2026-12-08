@@ -46,36 +46,44 @@ pub fn Graph::audit_with_coverage(
       continue
     }
     previous = Some(path)
-    let before = self.plan([path])
+    let before_hits : Map[Int32, PathHit] = Map([])
     checked_paths += 1
-    if !before.unmatched.is_empty() {
+    if !self.watches.match_path(path, before_hits) {
       baseline_unmatched.push(path)
       continue
     }
-    let after = candidate.plan([path])
-    if !after.unmatched.is_empty() {
+    let after_hits : Map[Int32, PathHit] = Map([])
+    if !candidate.watches.match_path(path, after_hits) {
       regressions.push(PathUncovered(path))
     }
 
-    let candidate_reasons : Map[String, Reason] = Map([])
-    for stage in after.stages {
-      for entry in stage {
-        candidate_reasons[entry.task] = entry.reason
+    let before = self.select(before_hits)
+    let after = candidate.select(after_hits)
+    let affected = before
+      .keys()
+      .filter(index => !(before[index] is Prerequisite(_)))
+      .to_array()
+    // Match the ordering of the baseline plan without building its empty layers.
+    affected.sort_by((left, right) => {
+      let order = self.ranks[left].compare(self.ranks[right])
+      if order == 0 {
+        left.compare(right)
+      } else {
+        order
       }
-    }
-    for stage in before.stages {
-      for entry in stage {
-        if entry.reason is Prerequisite(_) {
-          continue
-        }
-        match candidate_reasons.get(entry.task) {
-          None => regressions.push(TaskOmitted(path, entry.task, entry.reason))
-          Some(Prerequisite(_) as reason) =>
-            regressions.push(
-              TaskDowngraded(path, entry.task, entry.reason, reason),
-            )
-          Some(_) => ()
-        }
+    })
+    for index in affected {
+      let task = self.nodes[index].id
+      let baseline_reason = before[index]
+      let candidate_reason = match candidate.positions.get(task) {
+        Some(candidate_index) => after.get(candidate_index)
+        None => None
+      }
+      match candidate_reason {
+        None => regressions.push(TaskOmitted(path, task, baseline_reason))
+        Some(Prerequisite(_) as reason) =>
+          regressions.push(TaskDowngraded(path, task, baseline_reason, reason))
+        Some(_) => ()
       }
     }
   }
