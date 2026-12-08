@@ -92,7 +92,18 @@ def test_rule_audit(directory):
         "version": 1, "checked_paths": 1, "regressions": [],
     }
     error = invoke("audit", baseline, candidate, "--", "../outside", status=2)
-    assert error["error"] == "invalid_input", error
+    assert error["error"] == "invalid_input" and error["input"] == "changed_paths", error
+    cycle = ROOT / "examples/cycle.json"
+    for before, after, side in ((cycle, candidate, "baseline"), (baseline, cycle, "candidate")):
+        error = invoke("audit", before, after, "--", source, status=2)
+        assert error == {
+            "version": 1, "error": "cycle", "cycle": ["publish", "test", "publish"], "input": side,
+        }, error
+    missing = invoke("audit", baseline, directory / "missing.json", "--", source, status=2)
+    assert missing["error"] == "invalid_input" and missing["input"] == "candidate", missing
+    changed.write_bytes(b"missing nul")
+    malformed = invoke("audit", baseline, candidate, "--changed-z", changed, status=2)
+    assert malformed["error"] == "invalid_input" and malformed["input"] == "changed_paths", malformed
     strict = invoke(
         "audit", baseline, candidate, "--require-baseline-coverage", "--",
         "nowhere", source, "nowhere", status=5,

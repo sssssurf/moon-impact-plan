@@ -85,6 +85,55 @@ fn changed_paths(
 }
 
 ///|
+fn load_manifest(path : String) -> @impact.Graph raise @impact.PlanError {
+  @impact.parse_manifest(load_text(path, strip_bom=true))
+}
+
+///|
+fn audit_input_error(input : String, problem : @impact.PlanError) -> Int32 {
+  let diagnostic = problem.to_json()
+  if diagnostic is Object(fields) {
+    fields["input"] = Json(input)
+  }
+  stderr(diagnostic.stringify())
+  2
+}
+
+///|
+fn run_audit(
+  baseline : String,
+  candidate : String,
+  args : ArrayView[String],
+) -> Int32 {
+  let before = load_manifest(baseline) catch {
+    problem => return audit_input_error("baseline", problem)
+  }
+  let after = load_manifest(candidate) catch {
+    problem => return audit_input_error("candidate", problem)
+  }
+  let (strict, args) = match args {
+    ["--require-baseline-coverage", .. paths] => (true, paths)
+    _ => (false, args)
+  }
+  let audit = before.audit_with_coverage(after, changed_paths(args)) catch {
+    problem => return audit_input_error("changed_paths", problem)
+  }
+  if strict {
+    println(audit.to_json().stringify())
+    if audit.report.checked_paths == 0 || !audit.baseline_unmatched.is_empty() {
+      return 5
+    }
+  } else {
+    println(audit.report.to_json().stringify())
+  }
+  if audit.report.regressions.is_empty() {
+    0
+  } else {
+    4
+  }
+}
+
+///|
 fn run(args : ArrayView[String]) -> Int32 raise @impact.PlanError {
   match args {
     ["--help"] => {
@@ -96,7 +145,7 @@ fn run(args : ArrayView[String]) -> Int32 raise @impact.PlanError {
         ["--reject-unmatched", .. paths] => (true, paths)
         _ => (false, options)
       }
-      let graph = @impact.parse_manifest(load_text(manifest, strip_bom=true))
+      let graph = load_manifest(manifest)
       let result = graph.plan(changed_paths(paths))
       println(result.to_json().stringify())
       if strict && !result.unmatched.is_empty() {
@@ -105,29 +154,8 @@ fn run(args : ArrayView[String]) -> Int32 raise @impact.PlanError {
         0
       }
     }
-    ["audit", baseline, candidate, .. args] => {
-      let before = @impact.parse_manifest(load_text(baseline, strip_bom=true))
-      let after = @impact.parse_manifest(load_text(candidate, strip_bom=true))
-      let (strict, paths) = match args {
-        ["--require-baseline-coverage", .. paths] => (true, paths)
-        _ => (false, args)
-      }
-      let audit = before.audit_with_coverage(after, changed_paths(paths))
-      if strict {
-        println(audit.to_json().stringify())
-        if audit.report.checked_paths == 0 ||
-          !audit.baseline_unmatched.is_empty() {
-          return 5
-        }
-      } else {
-        println(audit.report.to_json().stringify())
-      }
-      if audit.report.regressions.is_empty() {
-        0
-      } else {
-        4
-      }
-    }
+    ["audit", baseline, candidate, .. args] =>
+      run_audit(baseline, candidate, args)
     _ =>
       raise @impact.Invalid(
         "expected plan MANIFEST or audit BASE CANDIDATE; see --help",
