@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Report baseline path coverage and add a strict audit mode for incomplete or empty baselines.
+- Traverse affected tasks sparsely during audits while keeping the existing plan and report ordering.
+- Identify whether the baseline, candidate, or change list caused an audit input error.
+- Replay the Git history example in CI and provide a single acceptance command for a full checkout.
+
 ## 0.2.0
 
 - Audit baseline and candidate manifests against each changed path independently.

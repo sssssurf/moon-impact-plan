@@ -50,4 +50,4 @@ jobs:
         if: matrix.target == 'js'
         run: |
           moon package --frozen
-          python3 -B scripts/verify_consumer.py --archive _build/publish/sssssurf-moon-impact-plan-0.2.0.zip
+          python3 -B scripts/verify_consumer.py --archive _build/publish/sssssurf-moon-impact-plan-0.3.0.zip
