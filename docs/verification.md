@@ -29,6 +29,13 @@
 python -B scripts/benchmark_plan.py v0.3.0 f82ea57
 ```
 
+逐路径审核对排序后连续出现、且两份清单分别命中相同规则的文件复用最近一次图遍历。报告仍分别保留每个文件的路径和入选原因，复用记录仅保留一组。在 Windows 和 Node.js 24 上比较 `c04060b` 与 `bd26ff4` 的 JS 调试构建，每种场景各运行 5 次。1,500 条路径共用目录规则时，审核中位耗时由 0.208 秒降至 0.091 秒。换成 1,500 条独立的精确文件规则时，两版中位耗时为 0.221 秒和 0.219 秒。计时包含 CLI 启动、清单解析及 JSON 输出。每种场景都要求两版报告逐字节一致。[审核基准脚本](../scripts/benchmark_audit.py)
+
+```sh
+python -B scripts/benchmark_audit.py --workload repeated BASELINE_JS CANDIDATE_JS
+python -B scripts/benchmark_audit.py --workload unique BASELINE_JS CANDIDATE_JS
+```
+
 ## 复现清单
 
 - [README](../README.md) 包含安装、输入输出约定、公开库调用和三种正常使用场景。
