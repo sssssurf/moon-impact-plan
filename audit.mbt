@@ -18,6 +18,13 @@ pub(all) struct AuditCoverage {
 }
 
 ///|
+priv struct AuditPattern {
+  baseline_rules : Array[Int32]
+  candidate_rules : Array[Int32]
+  regressions : Array[Regression]
+}
+
+///|
 /// Compare CI rules one path at a time so that a second changed file cannot
 /// hide a task that the candidate rules would miss on its own.
 pub fn Graph::audit(
@@ -40,44 +47,101 @@ pub fn Graph::audit_with_coverage(
   let regressions = []
   let baseline_unmatched = []
   let mut previous = None
+  let mut last_pattern : AuditPattern? = None
   let mut checked_paths = 0
   for path in ordered {
     if previous == Some(path) {
       continue
     }
     previous = Some(path)
-    let before_hits : Map[Int32, PathHit] = Map([])
+    let baseline_rules = self.watches.match_path(path)
     checked_paths += 1
-    if !self.watches.match_path(path, before_hits) {
+    if baseline_rules.is_empty() {
       baseline_unmatched.push(path)
       continue
     }
-    let after_hits : Map[Int32, PathHit] = Map([])
-    if !candidate.watches.match_path(path, after_hits) {
-      regressions.push(PathUncovered(path))
-    }
-
-    let before = self.select(before_hits)
-    let after = candidate.select(after_hits)
-    let affected = before
-      .keys()
-      .filter(index => !(before[index] is Prerequisite(_)))
-      .to_array()
-    affected.sort_by((left, right) => self.compare_stage_order(left, right))
-    for index in affected {
-      let task = self.nodes[index].id
-      let baseline_reason = before[index]
-      let candidate_reason = match candidate.positions.get(task) {
-        Some(candidate_index) => after.get(candidate_index)
-        None => None
+    let candidate_rules = candidate.watches.match_path(path)
+    // Path order often puts files from the same rule group together. Keep
+    // one pattern only, since a corpus may have many distinct rule groups.
+    if last_pattern is Some(pattern) &&
+      pattern.baseline_rules == baseline_rules &&
+      pattern.candidate_rules == candidate_rules {
+      for regression in pattern.regressions {
+        regressions.push(regression.at_path(path))
       }
-      match candidate_reason {
-        None => regressions.push(TaskOmitted(path, task, baseline_reason))
-        Some(Prerequisite(_) as reason) =>
-          regressions.push(TaskDowngraded(path, task, baseline_reason, reason))
-        Some(_) => ()
+    } else {
+      let findings = self.audit_path(
+        candidate, path, baseline_rules, candidate_rules,
+      )
+      for regression in findings {
+        regressions.push(regression)
       }
+      last_pattern = Some({
+        baseline_rules,
+        candidate_rules,
+        regressions: findings,
+      })
     }
   }
   { report: { checked_paths, regressions, }, baseline_unmatched, }
+}
+
+///|
+fn Graph::audit_path(
+  self : Graph,
+  candidate : Graph,
+  path : String,
+  baseline_rules : Array[Int32],
+  candidate_rules : Array[Int32],
+) -> Array[Regression] {
+  let before_hits : Map[Int32, PathHit] = Map([])
+  let after_hits : Map[Int32, PathHit] = Map([])
+  self.watches.record_matches(path, baseline_rules, before_hits)
+  candidate.watches.record_matches(path, candidate_rules, after_hits)
+  let findings = []
+  if candidate_rules.is_empty() {
+    findings.push(PathUncovered(path))
+  }
+  let before = self.select(before_hits)
+  let after = candidate.select(after_hits)
+  let affected = before
+    .keys()
+    .filter(index => !(before[index] is Prerequisite(_)))
+    .to_array()
+  affected.sort_by((left, right) => self.compare_stage_order(left, right))
+  for index in affected {
+    let task = self.nodes[index].id
+    let baseline_reason = before[index]
+    let candidate_reason = match candidate.positions.get(task) {
+      Some(candidate_index) => after.get(candidate_index)
+      None => None
+    }
+    match candidate_reason {
+      None => findings.push(TaskOmitted(path, task, baseline_reason))
+      Some(Prerequisite(_) as reason) =>
+        findings.push(TaskDowngraded(path, task, baseline_reason, reason))
+      Some(_) => ()
+    }
+  }
+  findings
+}
+
+///|
+fn Regression::at_path(self : Regression, path : String) -> Regression {
+  match self {
+    PathUncovered(_) => PathUncovered(path)
+    TaskOmitted(_, task, before) =>
+      TaskOmitted(path, task, before.at_path(path))
+    TaskDowngraded(_, task, before, after) =>
+      TaskDowngraded(path, task, before.at_path(path), after)
+  }
+}
+
+///|
+fn Reason::at_path(self : Reason, path : String) -> Reason {
+  match self {
+    Direct(_, watch) => Direct(path, watch)
+    Downstream(via, _) => Downstream(via, path)
+    Prerequisite(_) => self
+  }
 }

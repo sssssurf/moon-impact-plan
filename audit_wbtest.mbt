@@ -83,3 +83,76 @@ test "audit exposes paths the baseline cannot prove, even if the candidate cover
     is [PathUncovered("src/a"), TaskOmitted("src/a", "a", _)],
   )
 }
+
+///|
+test "a shared audit pattern preserves each file and yields to exact rules" {
+  let baseline = Graph::new([
+    { id: "api", depends_on: [], watches: ["src/", "src/d"], },
+    { id: "smoke", depends_on: ["api"], watches: [], },
+  ])
+  let candidate = Graph::new([
+    { id: "api", depends_on: [], watches: ["src/c"], },
+    { id: "smoke", depends_on: ["api"], watches: [], },
+  ])
+  let report = baseline.audit(candidate, [
+    "src/b", "src/a", "src/c", "src/d", "src/e", "src/b",
+  ])
+  assert_true(report.checked_paths == 5)
+  assert_true(report.regressions.length() == 12)
+  let expected = [
+    ("src/a", "src/"),
+    ("src/b", "src/"),
+    ("src/d", "src/d"),
+    ("src/e", "src/"),
+  ]
+  for index, case in expected {
+    let (file, expected_watch) = case
+    let phase = index * 3
+    assert_true(
+      report.regressions[phase] is PathUncovered(path) && path == file,
+    )
+    assert_true(
+      report.regressions[phase + 1]
+      is TaskOmitted(path, "api", Direct(source, watch)) &&
+      path == file &&
+      source == file &&
+      watch == expected_watch,
+    )
+    assert_true(
+      report.regressions[phase + 2]
+      is TaskOmitted(path, "smoke", Downstream("api", source)) &&
+      path == file &&
+      source == file,
+    )
+  }
+}
+
+///|
+test "a shared downgrade keeps the candidate prerequisite witness" {
+  let baseline = Graph::new([
+    { id: "api", depends_on: [], watches: ["src/"], },
+    { id: "smoke", depends_on: ["api"], watches: ["src/"], },
+  ])
+  let candidate = Graph::new([
+    { id: "api", depends_on: [], watches: [], },
+    { id: "smoke", depends_on: ["api"], watches: ["src/"], },
+  ])
+  let report = baseline.audit(candidate, ["src/a", "src/b"])
+  assert_true(
+    report.regressions
+    is [
+      TaskDowngraded(
+        "src/a",
+        "api",
+        Direct("src/a", "src/"),
+        Prerequisite("smoke"),
+      ),
+      TaskDowngraded(
+        "src/b",
+        "api",
+        Direct("src/b", "src/"),
+        Prerequisite("smoke"),
+      ),
+    ],
+  )
+}

@@ -6,21 +6,37 @@ priv struct PathHit {
 
 ///|
 priv struct WatchIndex {
-  rules : Map[String, Array[Int32]]
+  by_watch : Map[String, Int32]
+  rules : Array[WatchRule]
+}
+
+///|
+priv struct WatchRule {
+  watch : String
+  tasks : Array[Int32]
 }
 
 ///|
 fn WatchIndex::new(tasks : Array[Task]) -> WatchIndex {
-  let rules : Map[String, Array[Int32]] = Map([])
+  let by_watch : Map[String, Int32] = Map([])
+  let rules : Array[WatchRule] = []
   for index, task in tasks {
     for watch in task.watches {
-      match rules.get(watch) {
-        Some(ids) => if ids.last() != Some(index) { ids.push(index) }
-        None => rules[watch] = [index]
+      match by_watch.get(watch) {
+        Some(rule) => {
+          let tasks = rules[rule].tasks
+          if tasks.last() != Some(index) {
+            tasks.push(index)
+          }
+        }
+        None => {
+          by_watch[watch] = rules.length()
+          rules.push({ watch, tasks: [index], })
+        }
       }
     }
   }
-  { rules, }
+  { by_watch, rules, }
 }
 
 ///|
@@ -38,9 +54,11 @@ fn WatchIndex::match_paths(
       continue
     }
     previous = Some(path)
-    if !self.match_path(path, hits) {
+    let matching = self.match_path(path)
+    if matching.is_empty() {
       unmatched.push(path)
     }
+    self.record_matches(path, matching, hits)
   }
   (hits, unmatched)
 }
@@ -49,20 +67,22 @@ fn WatchIndex::match_paths(
 fn WatchIndex::match_path(
   self : WatchIndex,
   path : String,
-  hits : Map[Int32, PathHit],
-) -> Bool raise PlanError {
+) -> Array[Int32] raise PlanError {
   guard valid_path(path[:]) else {
     raise Invalid("invalid changed path " + Json(path).stringify())
   }
-  let mut matched = self.record(path, path, hits)
+  let matched = []
+  if self.by_watch.get(path) is Some(rule) {
+    matched.push(rule)
+  }
   // Only whole-component prefixes can match a directory rule.
   let components = path.split("/")
   if components.next() is Some(first) {
     let mut directory = first.to_owned()
     for component in components {
       directory = directory + "/"
-      if self.record(directory, path, hits) {
-        matched = true
+      if self.by_watch.get(directory) is Some(rule) {
+        matched.push(rule)
       }
       directory = directory + component.to_owned()
     }
@@ -71,17 +91,18 @@ fn WatchIndex::match_path(
 }
 
 ///|
-fn WatchIndex::record(
+fn WatchIndex::record_matches(
   self : WatchIndex,
-  watch : String,
   path : String,
+  matching : Array[Int32],
   hits : Map[Int32, PathHit],
-) -> Bool {
-  guard self.rules.get(watch) is Some(tasks) else { return false }
-  for index in tasks {
-    if !hits.contains(index) {
-      hits[index] = { path, watch, }
+) -> Unit {
+  for rule in matching {
+    let { watch, tasks, } = self.rules[rule]
+    for index in tasks {
+      if !hits.contains(index) {
+        hits[index] = { path, watch, }
+      }
     }
   }
-  true
 }
