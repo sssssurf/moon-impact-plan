@@ -20,7 +20,7 @@ def workload(mode):
         paths = [f"src/{'old' if i % 2 == 0 else 'new'}/{i}.mbt" for i in range(1000)]
         return tasks, [{**tasks[0], "watches": ["src/new/"]}, *tasks[1:]], paths, 1500
 
-    if mode == "directory-heavy":
+    if mode in ("directory-heavy", "duplicate-heavy"):
         paths = [f"src/{i:04}.mbt" for i in range(20)]
         tasks = [{"id": "build", "depends_on": [], "watches": ["src/"]}]
         tasks.extend(
@@ -28,7 +28,17 @@ def workload(mode):
             for i in range(3998)
         )
         tasks.append({"id": "test", "depends_on": ["build"], "watches": []})
-        return tasks, tasks[:-1], paths, len(paths)
+        if mode == "duplicate-heavy":
+            paths = paths[:8] * 2000
+        return tasks, tasks[:-1], paths, len(set(paths))
+
+    if mode == "few-deep":
+        paths = ["src/" + "sub/" * 1050 + f"{i}.mbt" for i in range(20)]
+        tasks = [
+            {"id": "build", "depends_on": [], "watches": ["src/"]},
+            {"id": "test", "depends_on": ["build"], "watches": []},
+        ]
+        return tasks, tasks[:1], paths, len(paths)
 
     if mode == "deep":
         prefix = "src/" + "/".join(f"level-{i:02d}" for i in range(72)) + "/"
@@ -57,11 +67,15 @@ def main():
     parser.add_argument("cli", type=Path, nargs="+", help="Built Node.js CLI files to compare")
     parser.add_argument(
         "--workload",
-        choices=("sparse", "repeated", "unique", "deep", "interleaved", "directory-heavy"),
+        choices=(
+            "sparse", "repeated", "unique", "deep", "interleaved", "directory-heavy",
+            "few-deep", "duplicate-heavy",
+        ),
         default="sparse",
     )
     args = parser.parse_args()
     tasks, updated, paths, expected_findings = workload(args.workload)
+    distinct_paths = len(set(paths))
 
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
@@ -86,13 +100,14 @@ def main():
                 if expected is None:
                     expected = result.stdout
                     report = json.loads(expected)
-                    assert report["checked_paths"] == len(paths)
+                    assert report["checked_paths"] == distinct_paths
                     assert len(report["regressions"]) == expected_findings
                 assert result.stdout == expected, f"{cli} produced a different report"
         for cli, timings in zip(args.cli, times):
             print(f"{cli}: median {median(timings):.3f}s over {len(timings)} runs")
         print(
-            f"{args.workload}: identical JSON for {len(paths):,} paths, "
+            f"{args.workload}: identical JSON for {distinct_paths:,} distinct paths "
+            f"({len(paths):,} inputs), "
             f"{len(tasks):,} tasks, and {expected_findings:,} audit findings."
         )
 

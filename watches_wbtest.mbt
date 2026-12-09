@@ -63,3 +63,39 @@ test "a missing directory prefix still rejects invalid later path components" {
   }
   assert_true(rejected)
 }
+
+///|
+test "duplicate paths preserve the original input and audit each path once" {
+  let baseline = Graph::new([
+    { id: "build", depends_on: [], watches: ["src/"], },
+  ])
+  let candidate = Graph::new([])
+  let paths = Array::makei(96, index => {
+    if index % 2 == 0 {
+      "uncovered/file"
+    } else {
+      "src/very/deep/path/file"
+    }
+  })
+  let original = paths.copy()
+  let plan = baseline.plan(paths)
+  assert_true(plan.unmatched == ["uncovered/file"])
+  assert_true(
+    plan.stages[0][0].reason is Direct("src/very/deep/path/file", "src/"),
+  )
+  let coverage = baseline.audit_with_coverage(candidate, paths)
+  assert_eq(coverage.report.checked_paths, 2)
+  assert_true(coverage.baseline_unmatched == ["uncovered/file"])
+  assert_true(
+    coverage.report.regressions
+    is [
+      PathUncovered("src/very/deep/path/file"),
+      TaskOmitted(
+        "src/very/deep/path/file",
+        "build",
+        Direct("src/very/deep/path/file", "src/"),
+      ),
+    ],
+  )
+  assert_true(paths == original)
+}

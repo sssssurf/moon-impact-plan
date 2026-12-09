@@ -61,8 +61,7 @@ pub fn Graph::audit_with_coverage(
   candidate : Graph,
   paths : Array[String],
 ) -> AuditCoverage raise PlanError {
-  let ordered = paths.copy()
-  ordered.sort_by(String::lexical_compare)
+  let ordered = sorted_distinct_paths(paths)
   let baseline_directories = self.watches.prepare_directory_index(
     ordered.length(),
   )
@@ -71,17 +70,10 @@ pub fn Graph::audit_with_coverage(
   )
   let regressions = []
   let baseline_unmatched = []
-  let mut previous = None
   let patterns : Array[AuditPattern] = []
-  let mut checked_paths = 0
   for path in ordered {
-    if previous == Some(path) {
-      continue
-    }
-    previous = Some(path)
     validate_changed_path(path)
     let baseline_rules = self.watches.match_path(path, baseline_directories)
-    checked_paths += 1
     if baseline_rules.is_empty() {
       baseline_unmatched.push(path)
       continue
@@ -126,7 +118,10 @@ pub fn Graph::audit_with_coverage(
       }
     }
   }
-  { report: { checked_paths, regressions, }, baseline_unmatched, }
+  {
+    report: { checked_paths: ordered.length(), regressions, },
+    baseline_unmatched,
+  }
 }
 
 ///|

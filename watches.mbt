@@ -8,6 +8,7 @@ priv struct PathHit {
 priv struct WatchIndex {
   by_watch : Map[String, Int32]
   rules : Array[WatchRule]
+  longest_directory : Int32
 }
 
 ///|
@@ -26,6 +27,7 @@ priv struct WatchRule {
 fn WatchIndex::new(tasks : Array[Task]) -> WatchIndex {
   let by_watch : Map[String, Int32] = Map([])
   let rules : Array[WatchRule] = []
+  let mut longest_directory = 0
   for index, task in tasks {
     for watch in task.watches {
       match by_watch.get(watch) {
@@ -38,11 +40,14 @@ fn WatchIndex::new(tasks : Array[Task]) -> WatchIndex {
         None => {
           by_watch[watch] = rules.length()
           rules.push({ watch, tasks: [index], })
+          if watch.has_suffix("/") && watch.length() > longest_directory {
+            longest_directory = watch.length()
+          }
         }
       }
     }
   }
-  { by_watch, rules, }
+  { by_watch, rules, longest_directory, }
 }
 
 ///|
@@ -51,7 +56,7 @@ fn WatchIndex::prepare_directory_index(
   path_count : Int32,
 ) -> DirectoryIndex? {
   // A small query can probe the manifest's existing lookup directly.
-  guard path_count >= 64 else { return None }
+  guard path_count >= 64 && self.longest_directory > 0 else { return None }
   let edges : Map[(Int32, String), Int32] = Map([])
   let rules : Array[Int32?] = [None]
   for rule, entry in self.rules {
@@ -80,17 +85,11 @@ fn WatchIndex::match_paths(
   self : WatchIndex,
   changed : Array[String],
 ) -> (Map[Int32, PathHit], Array[String]) raise PlanError {
-  let ordered = changed.copy()
-  ordered.sort_by(String::lexical_compare)
+  let ordered = sorted_distinct_paths(changed)
   let hits : Map[Int32, PathHit] = Map([])
   let directories = self.prepare_directory_index(ordered.length())
   let unmatched = []
-  let mut previous = None
   for path in ordered {
-    if previous == Some(path) {
-      continue
-    }
-    previous = Some(path)
     validate_changed_path(path)
     let matching = self.match_path(path, directories)
     if matching.is_empty() {
@@ -99,6 +98,14 @@ fn WatchIndex::match_paths(
     self.record_matches(path, matching, hits)
   }
   (hits, unmatched)
+}
+
+///|
+fn sorted_distinct_paths(paths : Array[String]) -> Array[String] {
+  let ordered = paths.copy()
+  ordered.sort_by(String::lexical_compare)
+  ordered.dedup()
+  ordered
 }
 
 ///|
@@ -119,16 +126,22 @@ fn WatchIndex::match_path(
   if self.by_watch.get(path) is Some(rule) {
     matched.push(rule)
   }
+  guard self.longest_directory > 0 else { return matched }
   // A directory rule only matches a descendant, so skip the last component.
   let components = path.split("/")
   if components.next() is Some(first) {
     match directories {
       None => {
+        guard first.length() < self.longest_directory else { return matched }
         let mut directory = first.to_owned()
         for following in components {
           directory = directory + "/"
           if self.by_watch.get(directory) is Some(rule) {
             matched.push(rule)
+          }
+          // A longer prefix needs this component and another trailing slash.
+          if following.length() >= self.longest_directory - directory.length() {
+            break
           }
           directory = directory + following.to_owned()
         }
