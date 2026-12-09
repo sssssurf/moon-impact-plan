@@ -29,7 +29,7 @@
 python -B scripts/benchmark_plan.py v0.3.0 f82ea57
 ```
 
-逐路径审核以基线和候选分别命中的目录规则为依据，复用最近 8 组遍历结果。诊断仍保留每个文件自己的路径和见证。精确文件规则只可能命中一条去重后的路径，直接按该路径计算。至少 64 条输入路径时，使用按路径段组织的目录索引，避免为深层路径反复拼接完整前缀。小批量沿用原有查找方式。
+逐路径审核以基线和候选分别命中的目录规则为依据，复用最近 8 组遍历结果。诊断仍保留每个文件自己的路径和见证。精确文件规则只可能命中一条去重后的路径，直接按该路径计算。计划和审核先排序、去重，再决定如何匹配目录。存在目录规则且至少有 64 条不同路径时，建立按路径段组织的索引。小批量直接查找，待查前缀超过最长目录规则时停止拼接。两种方式均先校验整条路径。
 
 Windows、Node.js 24、MoonBit JS 调试构建，比较 `d47a727` 和 `a64276a`。每组运行 5 次，以下为包含 CLI 启动、清单解析和 JSON 输出的整次审核中位数。六种样本的新旧报告均逐字节一致。
 
@@ -48,6 +48,30 @@ Windows、Node.js 24、MoonBit JS 调试构建，比较 `d47a727` 和 `a64276a`�
 python -B scripts/benchmark_audit.py --workload deep BASELINE_JS CANDIDATE_JS
 python -B scripts/benchmark_audit.py --workload interleaved BASELINE_JS CANDIDATE_JS
 python -B scripts/benchmark_audit.py --workload unique BASELINE_JS CANDIDATE_JS
+```
+
+## 12 月验收复查与最新调优
+
+2026 年 12 月 9 日按公开验收要求复查了 `v0.3.0` 的 GitHub 仓库、CI、许可、README 和 Mooncakes 归档。从干净检出运行了本地优化前后的完整验收。另以固定种子生成清单和路径，对照公开版与当前分支的 77 次 CLI 调用。计划、普通审核、严格审核和错误输入的标准输出、标准错误及退出码一致。[验收要求与复现命令](acceptance.md)
+
+下表比较优化前的 `ec7e4a8` 和优化后的 `f4ef44e`。同一台 Windows 机器使用 Node.js 24 和 MoonBit JS 调试构建，交替运行两个版本，各取 5 次中位数。计时包含 CLI 启动、清单解析和 JSON 输出。八组报告均逐字节一致。
+
+| 审核样本 | 优化前 | 优化后 |
+| --- | ---: | ---: |
+| 20 条深层路径，每条经过 1,050 层子目录 | 0.642 秒 | 0.069 秒 |
+| 16,000 条输入，去重后 8 条路径、4,000 项任务 | 0.140 秒 | 0.132 秒 |
+| 1,000 条路径、4,000 项任务、少量任务命中 | 0.138 秒 | 0.139 秒 |
+| 1,500 条路径共用一个目录规则 | 0.093 秒 | 0.092 秒 |
+| 1,500 条路径分别命中精确文件规则 | 0.224 秒 | 0.218 秒 |
+| 3,000 条深层路径 | 0.212 秒 | 0.212 秒 |
+| 1,500 条路径交错命中目录规则 | 0.173 秒 | 0.170 秒 |
+| 20 条路径、4,000 项任务、大量目录规则 | 0.125 秒 | 0.127 秒 |
+
+深层小批量是本轮收益最明显的样本。重复输入耗时的改善较小，其他样本的中位数相差不超过 6 毫秒。下列命令可复现两组新增样本。[审核基准脚本](../scripts/benchmark_audit.py)
+
+```sh
+python -B scripts/benchmark_audit.py --workload few-deep BASELINE_JS CANDIDATE_JS
+python -B scripts/benchmark_audit.py --workload duplicate-heavy BASELINE_JS CANDIDATE_JS
 ```
 
 ## 复现清单
