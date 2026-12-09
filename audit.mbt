@@ -140,18 +140,31 @@ fn Graph::audit_path(
   if candidate_rules.is_empty() {
     findings.push(PathUncovered(path))
   }
-  let before = self.select(before_hits)
-  let after = candidate.select(after_hits)
-  let affected = before
-    .keys()
-    .filter(index => !(before[index] is Prerequisite(_)))
-    .to_array()
-  affected.sort_by((left, right) => self.compare_stage_order(left, right))
-  for index in affected {
+  let (before, _) = self.select_affected(before_hits)
+  let (after, pending) = candidate.select_affected(after_hits)
+  let lost : Array[(Int32, Int32?)] = []
+  let mut may_be_prerequisite = false
+  for index in before.keys() {
+    let candidate_index = candidate.positions.get(self.nodes[index].id)
+    if candidate_index is Some(other) {
+      if after.contains(other) {
+        continue
+      }
+      may_be_prerequisite = true
+    }
+    lost.push((index, candidate_index))
+  }
+  // Only a task that still exists can be downgraded to a prerequisite.
+  if may_be_prerequisite {
+    candidate.include_prerequisites(after, pending)
+  }
+  lost.sort_by((left, right) => self.compare_stage_order(left.0, right.0))
+  for pair in lost {
+    let (index, candidate_index) = pair
     let task = self.nodes[index].id
     let baseline_reason = before[index]
-    let candidate_reason = match candidate.positions.get(task) {
-      Some(candidate_index) => after.get(candidate_index)
+    let candidate_reason = match candidate_index {
+      Some(other) => after.get(other)
       None => None
     }
     match candidate_reason {

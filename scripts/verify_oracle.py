@@ -11,6 +11,10 @@ def matches(rule, path):
     return path.startswith(rule) if rule.endswith("/") else rule == path
 
 
+def path_key(path):
+    return path.encode("utf-16-be")
+
+
 def reference(spec, changed):
     declarations = {task["id"]: task for task in spec["tasks"]}
     dependencies = {key: set(task["depends_on"]) for key, task in declarations.items()}
@@ -46,7 +50,7 @@ def reference(spec, changed):
         stages.append(stage)
 
     all_mapped = set().union(*direct.values())
-    return stages, sorted(set(changed) - all_mapped), direct, distances, dependencies
+    return stages, sorted(set(changed) - all_mapped, key=path_key), direct, distances, dependencies
 
 
 def verify(spec, changed, report):
@@ -55,12 +59,14 @@ def verify(spec, changed, report):
     assert tasks(report) == stages, (spec, changed, report, stages)
     assert report["unmatched"] == unmatched
     explanation = reasons(report)
+    declarations = {task["id"]: task["watches"] for task in spec["tasks"]}
 
     for key, reason in explanation.items():
         if direct[key]:
             assert reason["kind"] == "direct"
-            assert reason["path"] == min(direct[key])
-            assert matches(reason["watch"], reason["path"])
+            assert reason["path"] == min(direct[key], key=path_key)
+            eligible = [watch for watch in declarations[key] if matches(watch, reason["path"])]
+            assert reason["watch"] == min(eligible, key=lambda watch: (watch.endswith("/"), len(watch)))
             continue
         if key in distances:
             assert reason["kind"] == "downstream"
@@ -85,36 +91,42 @@ def verify(spec, changed, report):
 
 
 def reference_audit(base, candidate, paths):
-    expected = set()
-    for path in sorted(set(paths)):
-        _, old_unknown, _, old_affected, _ = reference(base, [path])
+    expected = []
+    baseline_unmatched = []
+    for path in sorted(set(paths), key=path_key):
+        old_stages, old_unknown, _, old_affected, _ = reference(base, [path])
         stages, new_unknown, _, new_affected, _ = reference(candidate, [path])
         if old_unknown:
+            baseline_unmatched.append(path)
             continue
         if new_unknown:
-            expected.add(("path_uncovered", path, None))
+            expected.append(("path_uncovered", path, None))
         new_tasks = {key for stage in stages for key in stage}
-        for key in old_affected:
-            if key not in new_tasks:
-                expected.add(("task_omitted", path, key))
-            elif key not in new_affected:
-                expected.add(("task_downgraded", path, key))
-    return expected
+        for stage in old_stages:
+            for key in stage:
+                if key not in old_affected:
+                    continue
+                if key not in new_tasks:
+                    expected.append(("task_omitted", path, key))
+                elif key not in new_affected:
+                    expected.append(("task_downgraded", path, key))
+    return expected, baseline_unmatched
 
 
-def verify_audit(expected, paths, report):
+def verify_audit(expected, baseline_unmatched, paths, report):
     actual = [
         (item["kind"], item["path"], item.get("task"))
         for item in report["regressions"]
     ]
     assert report["version"] == 1
     assert report["checked_paths"] == len(set(paths))
-    assert len(actual) == len(expected) and set(actual) == expected, (report, expected)
+    assert actual == expected, (report, expected)
+    assert report["baseline_unmatched"] == baseline_unmatched
 
 
 def main():
     rng = random.Random(20261207)
-    files = [f"src/{name}/{leaf}" for name in "abc" for leaf in ("x", "yz", "🔧")]
+    files = [f"src/{name}/{leaf}" for name in "abc" for leaf in ("x", "yz", "🔧", "\ue000")]
     rules = files + ["src/a/", "src/b/", "src/c/", "src/"]
     with tempfile.TemporaryDirectory() as temporary:
         manifest = Path(temporary) / "generated.json"
@@ -149,14 +161,15 @@ def main():
                 for task in graph["tasks"]
             ]}
             candidate_path.write_text(json.dumps(candidate, ensure_ascii=False), encoding="utf-8")
-            expected = reference_audit(graph, candidate, paths)
+            expected, baseline_unmatched = reference_audit(graph, candidate, paths)
+            status = 5 if not paths or baseline_unmatched else 4 if expected else 0
             audit = invoke(
-                "audit", manifest, candidate_path, "--", *paths,
-                status=4 if expected else 0,
+                "audit", manifest, candidate_path, "--require-baseline-coverage", "--", *paths,
+                status=status,
             )
-            verify_audit(expected, paths, audit)
+            verify_audit(expected, baseline_unmatched, paths, audit)
 
-    print("Independent reference matched 48 DAGs, 48 input permutations, and 48 manifest audits.")
+    print("Independent reference matched 48 DAGs, 48 input permutations, and 48 strict manifest audits.")
 
 
 if __name__ == "__main__":

@@ -43,7 +43,7 @@ let usage : String =
   #|
   #|Read explicit paths or a NUL-delimited UTF-8 file (git diff -z).
   #|Exit codes: 0 success, 2 invalid input, 3 unmatched paths in strict planning,
-  #|            4 baseline coverage lost in audit, 5 incomplete baseline coverage in strict audit.
+  #|            4 audit regressions, 5 incomplete baseline coverage in strict audit.
 
 ///|
 fn load_text(

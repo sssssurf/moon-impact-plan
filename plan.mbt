@@ -62,6 +62,16 @@ fn Graph::select(
   self : Graph,
   hits : Map[Int32, PathHit],
 ) -> Map[Int32, Reason] {
+  let (reasons, queue) = self.select_affected(hits)
+  self.include_prerequisites(reasons, queue)
+  reasons
+}
+
+///|
+fn Graph::select_affected(
+  self : Graph,
+  hits : Map[Int32, PathHit],
+) -> (Map[Int32, Reason], Array[Int32]) {
   let reasons : Map[Int32, Reason] = Map([])
   let queue = hits.keys().to_array()
   queue.sort()
@@ -86,7 +96,15 @@ fn Graph::select(
       }
     }
   }
+  (reasons, queue)
+}
 
+///|
+fn Graph::include_prerequisites(
+  self : Graph,
+  reasons : Map[Int32, Reason],
+  queue : Array[Int32],
+) -> Unit {
   // Walk prerequisites only after downstream propagation. Otherwise a
   // shared but unchanged dependency could select unrelated downstream tasks.
   for cursor = 0; cursor < queue.length(); cursor = cursor + 1 {
@@ -99,6 +117,4 @@ fn Graph::select(
       }
     }
   }
-
-  reasons
 }

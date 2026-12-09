@@ -9,6 +9,19 @@ from time import perf_counter
 
 
 def workload(mode):
+    if mode == "prerequisite-heavy":
+        paths = [f"src/{i:04}.mbt" for i in range(550)]
+        tools = [
+            {"id": f"tool-{i:04}", "depends_on": [f"tool-{i-1:04}"] if i else [], "watches": []}
+            for i in range(1800)
+        ]
+        jobs = [
+            {"id": "compile", "depends_on": [tools[-1]["id"]], "watches": paths},
+            {"id": "test", "depends_on": ["compile"], "watches": []},
+        ]
+        changed_tool = {**tools[-1], "depends_on": [tools[-3]["id"]]}
+        return tools + jobs, [*tools[:-1], changed_tool, *jobs], paths, 0
+
     if mode == "sparse":
         tasks = [
             {"id": "build", "depends_on": [], "watches": ["src/"]},
@@ -69,7 +82,7 @@ def main():
         "--workload",
         choices=(
             "sparse", "repeated", "unique", "deep", "interleaved", "directory-heavy",
-            "few-deep", "duplicate-heavy",
+            "few-deep", "duplicate-heavy", "prerequisite-heavy",
         ),
         default="sparse",
     )
@@ -96,7 +109,8 @@ def main():
                 started = perf_counter()
                 result = subprocess.run(command, capture_output=True, timeout=60)
                 times[position].append(perf_counter() - started)
-                assert result.returncode == 4, result.stderr
+                assert result.returncode == (4 if expected_findings else 0), result.stderr
+                assert not result.stderr, result.stderr
                 if expected is None:
                     expected = result.stdout
                     report = json.loads(expected)

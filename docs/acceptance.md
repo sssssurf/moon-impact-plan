@@ -33,6 +33,8 @@ git checkout v0.3.0
 python -B scripts/verify_acceptance.py
 ```
 
+在当前开发分支上也可运行同一命令。`--target js` 只跑 JS 后端以及 CLI、历史回放、独立算法对照和归档安装，其余三个后端可分别用 `--target native`、`--target wasm` 和 `--target wasm-gc` 检查。CI 用这四个目标分开运行。归档检查使用本次构建生成的包。
+
 核对 Mooncakes 发布版。
 
 ```sh

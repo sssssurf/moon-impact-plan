@@ -1,12 +1,13 @@
 """Reproduce the release checks from a full Git checkout and local MoonBit toolchain."""
+import argparse
 from pathlib import Path
 import subprocess
 import sys
-
-from verify_consumer import MODULE, VERSION
+from tempfile import TemporaryDirectory
 
 
 ROOT = Path(__file__).resolve().parents[1]
+TARGETS = ("js", "native", "wasm", "wasm-gc")
 
 
 def run(*args):
@@ -14,22 +15,35 @@ def run(*args):
     subprocess.run(args, cwd=ROOT, check=True)
 
 
-def main():
-    run("git", "rev-parse", "HEAD")
-    run("moon", "version", "--all")
+def verify_js():
     run("node", "--version")
-    for target in ("js", "native", "wasm", "wasm-gc"):
-        for action in ("check", "build", "test"):
-            run("moon", action, "--target", target, "--frozen", "--deny-warn")
     run("moon", "fmt", "--check")
     run("moon", "info")
     run("git", "diff", "--exit-code", "--", "pkg.generated.mbti")
     for name in ("verify_cli.py", "verify_oracle.py", "verify_history.py"):
         run(sys.executable, "-B", f"scripts/{name}")
-    run("moon", "package", "--frozen")
-    archive = f"_build/publish/{MODULE.replace('/', '-')}-{VERSION}.zip"
-    run(sys.executable, "-B", "scripts/verify_consumer.py", "--archive", archive)
-    print(f"All release checks passed for {MODULE}@{VERSION}.")
+    with TemporaryDirectory(prefix="acceptance-", dir=ROOT / "_build") as temporary:
+        run("moon", "--target-dir", temporary, "package", "--frozen")
+        archives = list((Path(temporary) / "publish").glob("*.zip"))
+        if len(archives) != 1:
+            raise RuntimeError(f"Expected one new package in {temporary}, found {len(archives)}")
+        run(sys.executable, "-B", "scripts/verify_consumer.py", "--archive", str(archives[0]))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", choices=TARGETS, help="Check one backend instead of all four")
+    args = parser.parse_args()
+    targets = (args.target,) if args.target else TARGETS
+
+    run("git", "rev-parse", "HEAD")
+    run("moon", "version", "--all")
+    for target in targets:
+        for action in ("check", "build", "test"):
+            run("moon", action, "--target", target, "--frozen", "--deny-warn")
+    if "js" in targets:
+        verify_js()
+    print(f"All release checks passed for {', '.join(targets)}.")
 
 
 if __name__ == "__main__":

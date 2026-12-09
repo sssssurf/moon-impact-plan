@@ -119,6 +119,8 @@ def test_rule_audit(directory):
 
 
 def main():
+    help_text = subprocess.check_output(["node", str(CLI), "--help"], encoding="utf-8", timeout=15)
+    assert "4 audit regressions" in help_text and "5 incomplete baseline coverage" in help_text
     example = invoke("plan", MANIFEST, "--", "apps/api/登录 handler.mbt")
     assert tasks(example) == [["contracts"], ["api", "web"], ["api-schema", "integration"]]
     api_reasons = reasons(example)

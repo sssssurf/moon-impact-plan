@@ -45,6 +45,40 @@ test "a task can remain in the plan as a prerequisite and still lose impact cove
 }
 
 ///|
+test "audit orders omissions and transitive downgrades by baseline stage" {
+  let before = Graph::new([
+    { id: "prepare", depends_on: [], watches: ["src/"], },
+    { id: "build", depends_on: ["prepare"], watches: [], },
+    { id: "smoke", depends_on: ["build"], watches: [], },
+    { id: "lint", depends_on: [], watches: ["src/"], },
+  ])
+  let after = Graph::new([
+    { id: "prepare", depends_on: [], watches: [], },
+    { id: "build", depends_on: ["prepare"], watches: [], },
+    { id: "smoke", depends_on: ["build"], watches: ["src/"], },
+  ])
+  let report = before.audit(after, ["src/main"])
+  assert_true(
+    report.regressions
+    is [
+      TaskOmitted("src/main", "lint", Direct("src/main", "src/")),
+      TaskDowngraded(
+        "src/main",
+        "prepare",
+        Direct("src/main", "src/"),
+        Prerequisite("build"),
+      ),
+      TaskDowngraded(
+        "src/main",
+        "build",
+        Downstream("prepare", "src/main"),
+        Prerequisite("smoke"),
+      ),
+    ],
+  )
+}
+
+///|
 test "broader coverage and changed execution-only prerequisites pass an audit" {
   let before = Graph::new([
     { id: "seed", depends_on: [], watches: [], },
