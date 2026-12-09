@@ -29,10 +29,24 @@
 python -B scripts/benchmark_plan.py v0.3.0 f82ea57
 ```
 
-逐路径审核对排序后连续出现、且两份清单分别命中相同规则的文件复用最近一次图遍历。报告仍分别保留每个文件的路径和入选原因，复用记录仅保留一组。在 Windows 和 Node.js 24 上比较 `c04060b` 与 `bd26ff4` 的 JS 调试构建，每种场景各运行 5 次。1,500 条路径共用目录规则时，审核中位耗时由 0.208 秒降至 0.091 秒。换成 1,500 条独立的精确文件规则时，两版中位耗时为 0.221 秒和 0.219 秒。计时包含 CLI 启动、清单解析及 JSON 输出。每种场景都要求两版报告逐字节一致。[审核基准脚本](../scripts/benchmark_audit.py)
+逐路径审核以基线和候选分别命中的目录规则为依据，复用最近 8 组遍历结果。诊断仍保留每个文件自己的路径和见证。精确文件规则只可能命中一条去重后的路径，直接按该路径计算。至少 64 条输入路径时，使用按路径段组织的目录索引，避免为深层路径反复拼接完整前缀。小批量沿用原有查找方式。
+
+Windows、Node.js 24、MoonBit JS 调试构建，比较 `d47a727` 和 `a64276a`。每组运行 5 次，以下为包含 CLI 启动、清单解析和 JSON 输出的整次审核中位数。六种样本的新旧报告均逐字节一致。
+
+| 样本 | 上一轮 | 本轮 |
+| --- | ---: | ---: |
+| 3,000 条深层路径 | 0.512 秒 | 0.207 秒 |
+| 1,500 条路径交错命中目录规则 | 0.212 秒 | 0.174 秒 |
+| 1,500 条路径分别命中精确文件规则 | 0.224 秒 | 0.227 秒 |
+| 1,500 条路径共用一个目录规则 | 0.092 秒 | 0.096 秒 |
+| 1,000 条路径、4,000 项任务、少量任务命中 | 0.140 秒 | 0.144 秒 |
+| 20 条路径、4,000 项任务、大量目录规则 | 0.124 秒 | 0.123 秒 |
+
+分别在上述两个提交构建 JS CLI，再将两个生成的 `plan.js` 路径传给脚本。[审核基准脚本](../scripts/benchmark_audit.py)
 
 ```sh
-python -B scripts/benchmark_audit.py --workload repeated BASELINE_JS CANDIDATE_JS
+python -B scripts/benchmark_audit.py --workload deep BASELINE_JS CANDIDATE_JS
+python -B scripts/benchmark_audit.py --workload interleaved BASELINE_JS CANDIDATE_JS
 python -B scripts/benchmark_audit.py --workload unique BASELINE_JS CANDIDATE_JS
 ```
 

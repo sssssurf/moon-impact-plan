@@ -52,8 +52,10 @@ test "directory matching follows nonterminal Unicode components and excludes the
 ///|
 test "a missing directory prefix still rejects invalid later path components" {
   let graph = Graph::new([{ id: "a", depends_on: [], watches: ["src/"], }])
+  let paths = Array::makei(64, index => "src/" + index.to_string())
+  paths.push("unwatched/folder/../file")
   let rejected = try {
-    ignore(graph.plan(["unwatched/folder/../file"]))
+    ignore(graph.plan(paths))
     false
   } catch {
     Invalid(_) => true
