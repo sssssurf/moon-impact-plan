@@ -25,6 +25,25 @@ priv struct AuditPattern {
 }
 
 ///|
+let retained_audit_patterns : Int32 = 8
+
+///|
+fn recent_pattern(
+  patterns : Array[AuditPattern],
+  baseline_rules : Array[Int32],
+  candidate_rules : Array[Int32],
+) -> Int32? {
+  for index = patterns.length() - 1; index >= 0; index = index - 1 {
+    let pattern = patterns[index]
+    if pattern.baseline_rules == baseline_rules &&
+      pattern.candidate_rules == candidate_rules {
+      return Some(index)
+    }
+  }
+  None
+}
+
+///|
 /// Compare CI rules one path at a time so that a second changed file cannot
 /// hide a task that the candidate rules would miss on its own.
 pub fn Graph::audit(
@@ -44,28 +63,46 @@ pub fn Graph::audit_with_coverage(
 ) -> AuditCoverage raise PlanError {
   let ordered = paths.copy()
   ordered.sort_by(String::lexical_compare)
+  let baseline_directories = self.watches.prepare_directory_index(
+    ordered.length(),
+  )
+  let candidate_directories = candidate.watches.prepare_directory_index(
+    ordered.length(),
+  )
   let regressions = []
   let baseline_unmatched = []
   let mut previous = None
-  let mut last_pattern : AuditPattern? = None
+  let patterns : Array[AuditPattern] = []
   let mut checked_paths = 0
   for path in ordered {
     if previous == Some(path) {
       continue
     }
     previous = Some(path)
-    let baseline_rules = self.watches.match_path(path)
+    validate_changed_path(path)
+    let baseline_rules = self.watches.match_path(path, baseline_directories)
     checked_paths += 1
     if baseline_rules.is_empty() {
       baseline_unmatched.push(path)
       continue
     }
-    let candidate_rules = candidate.watches.match_path(path)
-    // Path order often puts files from the same rule group together. Keep
-    // one pattern only, since a corpus may have many distinct rule groups.
-    if last_pattern is Some(pattern) &&
-      pattern.baseline_rules == baseline_rules &&
-      pattern.candidate_rules == candidate_rules {
+    let candidate_rules = candidate.watches.match_path(
+      path, candidate_directories,
+    )
+    // An exact file watch can occur for only one of the deduplicated paths.
+    let reusable = !self.watches.has_file_match(baseline_rules) &&
+      !candidate.watches.has_file_match(candidate_rules)
+    let recent = if reusable {
+      recent_pattern(patterns, baseline_rules, candidate_rules)
+    } else {
+      None
+    }
+    if recent is Some(index) {
+      let pattern = patterns[index]
+      if index != patterns.length() - 1 {
+        ignore(patterns.remove(index))
+        patterns.push(pattern)
+      }
       for regression in pattern.regressions {
         regressions.push(regression.at_path(path))
       }
@@ -76,11 +113,17 @@ pub fn Graph::audit_with_coverage(
       for regression in findings {
         regressions.push(regression)
       }
-      last_pattern = Some({
-        baseline_rules,
-        candidate_rules,
-        regressions: findings,
-      })
+      if reusable {
+        // Reuse rules across interleaved paths without retaining a corpus-sized cache.
+        if patterns.length() == retained_audit_patterns {
+          ignore(patterns.remove(0))
+        }
+        patterns.push({
+          baseline_rules,
+          candidate_rules,
+          regressions: findings,
+        })
+      }
     }
   }
   { report: { checked_paths, regressions, }, baseline_unmatched, }

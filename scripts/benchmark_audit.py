@@ -20,20 +20,46 @@ def workload(mode):
         paths = [f"src/{'old' if i % 2 == 0 else 'new'}/{i}.mbt" for i in range(1000)]
         return tasks, [{**tasks[0], "watches": ["src/new/"]}, *tasks[1:]], paths, 1500
 
-    paths = [f"src/{i:04}.mbt" for i in range(1500)]
-    watches = paths if mode == "unique" else ["src/"]
+    if mode == "directory-heavy":
+        paths = [f"src/{i:04}.mbt" for i in range(20)]
+        tasks = [{"id": "build", "depends_on": [], "watches": ["src/"]}]
+        tasks.extend(
+            {"id": f"extra-{i}", "depends_on": [], "watches": [f"projects/{i}/src/"]}
+            for i in range(3998)
+        )
+        tasks.append({"id": "test", "depends_on": ["build"], "watches": []})
+        return tasks, tasks[:-1], paths, len(paths)
+
+    if mode == "deep":
+        prefix = "src/" + "/".join(f"level-{i:02d}" for i in range(72)) + "/"
+        paths = [f"{prefix}{i:04}.mbt" for i in range(3000)]
+        watches = ["src/", prefix]
+    elif mode == "interleaved":
+        paths = [f"src/{i:04}-{kind}/entry.mbt" for i in range(750) for kind in ("a", "b")]
+        watches = ["src/"]
+    else:
+        paths = [f"src/{i:04}.mbt" for i in range(1500)]
+        watches = paths if mode == "unique" else ["src/"]
     tasks = [{"id": "build", "depends_on": [], "watches": watches}]
     tasks.extend(
         {"id": f"check-{i:04}", "depends_on": ["build"], "watches": []}
         for i in range(349)
     )
-    return tasks, tasks[:-1], paths, len(paths)
+    updated = tasks[:-1]
+    if mode == "interleaved":
+        narrow = [path.rsplit("/", 1)[0] + "/" for path in paths[1::2]]
+        updated[0] = {**tasks[0], "watches": [*watches, *narrow]}
+    return tasks, updated, paths, len(paths)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=Path, nargs="+", help="Built Node.js CLI files to compare")
-    parser.add_argument("--workload", choices=("sparse", "repeated", "unique"), default="sparse")
+    parser.add_argument(
+        "--workload",
+        choices=("sparse", "repeated", "unique", "deep", "interleaved", "directory-heavy"),
+        default="sparse",
+    )
     args = parser.parse_args()
     tasks, updated, paths, expected_findings = workload(args.workload)
 

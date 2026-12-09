@@ -11,6 +11,12 @@ priv struct WatchIndex {
 }
 
 ///|
+priv struct DirectoryIndex {
+  edges : Map[(Int32, String), Int32]
+  rules : Array[Int32?]
+}
+
+///|
 priv struct WatchRule {
   watch : String
   tasks : Array[Int32]
@@ -40,6 +46,36 @@ fn WatchIndex::new(tasks : Array[Task]) -> WatchIndex {
 }
 
 ///|
+fn WatchIndex::prepare_directory_index(
+  self : WatchIndex,
+  path_count : Int32,
+) -> DirectoryIndex? {
+  // A small query can probe the manifest's existing lookup directly.
+  guard path_count >= 64 else { return None }
+  let edges : Map[(Int32, String), Int32] = Map([])
+  let rules : Array[Int32?] = [None]
+  for rule, entry in self.rules {
+    if entry.watch.strip_suffix("/") is Some(directory) {
+      let mut parent = 0
+      for component in directory.split("/") {
+        let edge = (parent, component.to_owned())
+        parent = match edges.get(edge) {
+          Some(child) => child
+          None => {
+            let child = rules.length()
+            edges[edge] = child
+            rules.push(None)
+            child
+          }
+        }
+      }
+      rules[parent] = Some(rule)
+    }
+  }
+  Some({ edges, rules, })
+}
+
+///|
 fn WatchIndex::match_paths(
   self : WatchIndex,
   changed : Array[String],
@@ -47,6 +83,7 @@ fn WatchIndex::match_paths(
   let ordered = changed.copy()
   ordered.sort_by(String::lexical_compare)
   let hits : Map[Int32, PathHit] = Map([])
+  let directories = self.prepare_directory_index(ordered.length())
   let unmatched = []
   let mut previous = None
   for path in ordered {
@@ -54,7 +91,8 @@ fn WatchIndex::match_paths(
       continue
     }
     previous = Some(path)
-    let matching = self.match_path(path)
+    validate_changed_path(path)
+    let matching = self.match_path(path, directories)
     if matching.is_empty() {
       unmatched.push(path)
     }
@@ -64,27 +102,51 @@ fn WatchIndex::match_paths(
 }
 
 ///|
-fn WatchIndex::match_path(
-  self : WatchIndex,
-  path : String,
-) -> Array[Int32] raise PlanError {
+fn validate_changed_path(path : String) -> Unit raise PlanError {
   guard valid_path(path[:]) else {
     raise Invalid("invalid changed path " + Json(path).stringify())
   }
+}
+
+///|
+// The caller validates the whole path even when no directory edge matches.
+fn WatchIndex::match_path(
+  self : WatchIndex,
+  path : String,
+  directories : DirectoryIndex?,
+) -> Array[Int32] {
   let matched = []
   if self.by_watch.get(path) is Some(rule) {
     matched.push(rule)
   }
-  // Only whole-component prefixes can match a directory rule.
+  // A directory rule only matches a descendant, so skip the last component.
   let components = path.split("/")
   if components.next() is Some(first) {
-    let mut directory = first.to_owned()
-    for component in components {
-      directory = directory + "/"
-      if self.by_watch.get(directory) is Some(rule) {
-        matched.push(rule)
+    match directories {
+      None => {
+        let mut directory = first.to_owned()
+        for following in components {
+          directory = directory + "/"
+          if self.by_watch.get(directory) is Some(rule) {
+            matched.push(rule)
+          }
+          directory = directory + following.to_owned()
+        }
       }
-      directory = directory + component.to_owned()
+      Some(index) => {
+        let mut parent = 0
+        let mut component = first
+        for following in components {
+          guard index.edges.get((parent, component.to_owned())) is Some(child) else {
+            break
+          }
+          if index.rules[child] is Some(rule) {
+            matched.push(rule)
+          }
+          parent = child
+          component = following
+        }
+      }
     }
   }
   matched
@@ -105,4 +167,14 @@ fn WatchIndex::record_matches(
       }
     }
   }
+}
+
+///|
+fn WatchIndex::has_file_match(
+  self : WatchIndex,
+  matching : Array[Int32],
+) -> Bool {
+  guard matching is [first, ..] else { return false }
+  // Exact-file rules always precede directory rules in a match sequence.
+  !self.rules[first].watch.has_suffix("/")
 }

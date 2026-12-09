@@ -20,3 +20,44 @@ test "unmatched is reported per path even after a task is selected" {
   let (_, unmatched) = graph.watches.match_paths(["src/a", "src/b", "docs/a"])
   assert_true(unmatched == ["docs/a"])
 }
+
+///|
+test "directory matching follows nonterminal Unicode components and excludes the directory itself" {
+  let graph = Graph::new([
+    { id: "deep", depends_on: [], watches: ["modules/实验/𠮷/"], },
+    { id: "exact", depends_on: [], watches: ["modules/实验/𠮷"], },
+  ])
+  let paths = [
+    "modules/实验/𠮷", "modules/实验/𠮷/file with space.mbt", "modules/实验/𠮷田/readme.md",
+  ]
+  let directories = graph.watches.prepare_directory_index(128)
+  for path in paths {
+    assert_true(
+      graph.watches.match_path(path, directories) ==
+      graph.watches.match_path(path, None),
+    )
+  }
+  let plan = graph.plan(paths)
+  assert_true(plan.unmatched == ["modules/实验/𠮷田/readme.md"])
+  assert_true(
+    plan.stages[0][0].reason
+    is Direct("modules/实验/𠮷/file with space.mbt", "modules/实验/𠮷/"),
+  )
+  assert_true(
+    plan.stages[0][1].reason
+    is Direct("modules/实验/𠮷", "modules/实验/𠮷"),
+  )
+}
+
+///|
+test "a missing directory prefix still rejects invalid later path components" {
+  let graph = Graph::new([{ id: "a", depends_on: [], watches: ["src/"], }])
+  let rejected = try {
+    ignore(graph.plan(["unwatched/folder/../file"]))
+    false
+  } catch {
+    Invalid(_) => true
+    error => raise error
+  }
+  assert_true(rejected)
+}

@@ -156,3 +156,39 @@ test "a shared downgrade keeps the candidate prerequisite witness" {
     ],
   )
 }
+
+///|
+test "interleaved directory matches never reuse a different pattern across cache evictions" {
+  let baseline = Graph::new([
+    { id: "api", depends_on: [], watches: ["src/"], },
+    { id: "smoke", depends_on: [], watches: ["src/"], },
+  ])
+  let unchanged = []
+  let expected_omissions = []
+  let paths = []
+  for index in 0..<16 {
+    let prefix = "src/" + index.to_string()
+    let uncovered = prefix + "-a/file"
+    let exception = prefix + "-b/"
+    expected_omissions.push(uncovered)
+    unchanged.push(exception)
+    paths.push(uncovered)
+    paths.push(exception + "file")
+  }
+  let candidate = Graph::new([
+    { id: "api", depends_on: [], watches: ["src/"], },
+    { id: "smoke", depends_on: [], watches: unchanged, },
+  ])
+  let report = baseline.audit(candidate, paths)
+  expected_omissions.sort_by(String::lexical_compare)
+  assert_true(report.checked_paths == 32)
+  assert_true(report.regressions.length() == expected_omissions.length())
+  for index, file in expected_omissions {
+    assert_true(
+      report.regressions[index]
+      is TaskOmitted(path, "smoke", Direct(source, "src/")) &&
+      path == file &&
+      source == file,
+    )
+  }
+}
