@@ -39,14 +39,16 @@ CLI 成功时在标准输出写单行 JSON。退出码 `0` 表示计划已生成
 
 ## 审核任务规则改动
 
-在同一批变更里，另一个文件可能碰巧触发同一项任务。要检查修改监视规则是否缩小了原有覆盖范围，`audit` 会分别用每一条路径重放基线和候选清单。下面用本仓库两个公开版本之间的真实 Git 变更，对照一份将 `cmd/` 错改为 `cmd/main/` 的候选规则。
+在同一批变更里，另一个文件可能碰巧触发同一项任务。要检查修改监视规则是否缩小了原有覆盖范围，`audit` 会分别用每一条路径重放基线和候选清单。下面用本仓库两个公开版本之间的真实 Git 变更，对照一份将 `cmd/` 错改为 `cmd/main/` 的候选规则。请在 Git Bash 或 POSIX shell 中运行这段命令，保留 `git diff -z` 输出的原始字节。
 
 ```sh
-git diff --name-only --no-renames -z v0.1.0 v0.1.1 -- > changed.z
-node _build/js/debug/build/cmd/plan/plan.js audit examples/rule-audit/baseline.json examples/rule-audit/candidate.json --changed-z changed.z
+git diff --name-only --no-renames -z v0.1.0 v0.1.1 -- > changed.z &&
+  node _build/js/debug/build/cmd/plan/plan.js audit examples/rule-audit/baseline.json examples/rule-audit/candidate.json --changed-z changed.z
 ```
 
 两份清单的整批计划选中相同的五项任务。逐路径审核检查了 8 条路径，发现单独修改 `cmd/plan/main.mbt` 时会漏掉 `cli-regression` 和下游的 `archive-consumer`，并返回退出码 `4`。对照清单和重放路径可核验这个结果。
+
+Windows PowerShell 中可直接运行 `python -B scripts/verify_history.py`。脚本按字节读取 Git 输出，同时复现漏跑和规则恢复后的通过结果。
 
 审核报告按路径提供 `checked_paths` 和 `regressions`。回归包括基线已覆盖的路径变为未映射（`path_uncovered`）、受影响任务缺失（`task_omitted`），以及受影响任务仅作为前置任务运行（`task_downgraded`）。任务诊断带原规则下的原因，降级诊断也给出候选规则下的前置关系。无回归时返回 `0`。判断范围以输入的路径为限。
 

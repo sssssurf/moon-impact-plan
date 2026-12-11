@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 MODULE = "sssssurf/moon-impact-plan"
 REGISTRY_VERSION = "0.3.0"
+BUILD = Path(__file__).resolve().parents[1] / "_build"
 EXAMPLE = '''fn main {
   let manifest =
     #|{"version":1,"tasks":[{"id":"build","depends_on":[],"watches":["src/"]}]}
@@ -46,7 +47,7 @@ EXPECTED_AUDIT = {
 def run(directory, *args):
     result = subprocess.run(
         ["moon", *args], cwd=directory, capture_output=True,
-        encoding="utf-8", timeout=90,
+        encoding="utf-8", errors="replace", timeout=90,
     )
     if result.returncode != 0:
         raise RuntimeError(result.stderr + result.stdout)
@@ -60,7 +61,9 @@ def main():
     source.add_argument("--registry", action="store_true")
     args = parser.parse_args()
 
-    with tempfile.TemporaryDirectory() as temporary:
+    BUILD.mkdir(exist_ok=True)
+    # Dependency build paths are nested when installing from the registry.
+    with tempfile.TemporaryDirectory(prefix="consumer-", dir=BUILD) as temporary:
         directory = Path(temporary)
         consumer = directory / "consumer"
         consumer.mkdir()

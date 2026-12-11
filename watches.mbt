@@ -8,7 +8,7 @@ priv struct PathHit {
 priv struct WatchIndex {
   by_watch : Map[String, Int32]
   rules : Array[WatchRule]
-  longest_directory : Int32
+  directory_lengths : Array[Int32]
 }
 
 ///|
@@ -27,7 +27,7 @@ priv struct WatchRule {
 fn WatchIndex::new(tasks : Array[Task]) -> WatchIndex {
   let by_watch : Map[String, Int32] = Map([])
   let rules : Array[WatchRule] = []
-  let mut longest_directory = 0
+  let directory_lengths = []
   for index, task in tasks {
     for watch in task.watches {
       match by_watch.get(watch) {
@@ -40,14 +40,16 @@ fn WatchIndex::new(tasks : Array[Task]) -> WatchIndex {
         None => {
           by_watch[watch] = rules.length()
           rules.push({ watch, tasks: [index], })
-          if watch.has_suffix("/") && watch.length() > longest_directory {
-            longest_directory = watch.length()
+          if watch.has_suffix("/") {
+            directory_lengths.push(watch.length())
           }
         }
       }
     }
   }
-  { by_watch, rules, longest_directory, }
+  directory_lengths.sort()
+  directory_lengths.dedup()
+  { by_watch, rules, directory_lengths, }
 }
 
 ///|
@@ -56,7 +58,9 @@ fn WatchIndex::prepare_directory_index(
   path_count : Int32,
 ) -> DirectoryIndex? {
   // A small query can probe the manifest's existing lookup directly.
-  guard path_count >= 64 && self.longest_directory > 0 else { return None }
+  guard path_count >= 64 && !self.directory_lengths.is_empty() else {
+    return None
+  }
   let edges : Map[(Int32, String), Int32] = Map([])
   let rules : Array[Int32?] = [None]
   for rule, entry in self.rules {
@@ -126,27 +130,22 @@ fn WatchIndex::match_path(
   if self.by_watch.get(path) is Some(rule) {
     matched.push(rule)
   }
-  guard self.longest_directory > 0 else { return matched }
-  // A directory rule only matches a descendant, so skip the last component.
-  let components = path.split("/")
-  if components.next() is Some(first) {
-    match directories {
-      None => {
-        guard first.length() < self.longest_directory else { return matched }
-        let mut directory = first.to_owned()
-        for following in components {
-          directory = directory + "/"
-          if self.by_watch.get(directory) is Some(rule) {
-            matched.push(rule)
-          }
-          // A longer prefix needs this component and another trailing slash.
-          if following.length() >= self.longest_directory - directory.length() {
-            break
-          }
-          directory = directory + following.to_owned()
+  match directories {
+    None =>
+      for length in self.directory_lengths {
+        // A directory only matches a descendant, so leave a suffix in the path.
+        if length >= path.length() {
+          break
+        }
+        let prefix = path[:length]
+        if prefix.has_suffix("/") &&
+          self.by_watch.get(prefix.to_owned()) is Some(rule) {
+          matched.push(rule)
         }
       }
-      Some(index) => {
+    Some(index) => {
+      let components = path.split("/")
+      if components.next() is Some(first) {
         let mut parent = 0
         let mut component = first
         for following in components {

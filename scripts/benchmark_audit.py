@@ -45,10 +45,13 @@ def workload(mode):
             paths = paths[:8] * 2000
         return tasks, tasks[:-1], paths, len(set(paths))
 
-    if mode == "few-deep":
+    if mode in ("few-deep", "few-deep-mixed"):
         paths = ["src/" + "sub/" * 1050 + f"{i}.mbt" for i in range(20)]
+        watches = ["src/"]
+        if mode == "few-deep-mixed":
+            watches.append("src/other/" + "sub/" * 1051)
         tasks = [
-            {"id": "build", "depends_on": [], "watches": ["src/"]},
+            {"id": "build", "depends_on": [], "watches": watches},
             {"id": "test", "depends_on": ["build"], "watches": []},
         ]
         return tasks, tasks[:1], paths, len(paths)
@@ -82,7 +85,7 @@ def main():
         "--workload",
         choices=(
             "sparse", "repeated", "unique", "deep", "interleaved", "directory-heavy",
-            "few-deep", "duplicate-heavy", "prerequisite-heavy",
+            "few-deep", "few-deep-mixed", "duplicate-heavy", "prerequisite-heavy",
         ),
         default="sparse",
     )

@@ -29,7 +29,7 @@
 python -B scripts/benchmark_plan.py v0.3.0 f82ea57
 ```
 
-逐路径审核以基线和候选分别命中的目录规则为依据，复用最近 8 组遍历结果。诊断仍保留每个文件自己的路径和见证。精确文件规则只可能命中一条去重后的路径，直接按该路径计算。计划和审核先排序、去重，再决定如何匹配目录。存在目录规则且至少有 64 条不同路径时，建立按路径段组织的索引。小批量直接查找，待查前缀超过最长目录规则时停止拼接。两种方式均先校验整条路径。
+逐路径审核以基线和候选分别命中的目录规则为依据，复用最近 8 组遍历结果。诊断仍保留每个文件自己的路径和见证。精确文件规则只可能命中一条去重后的路径，直接按该路径计算。计划和审核先排序、去重，再决定如何匹配目录。存在目录规则且至少有 64 条不同路径时，建立按路径段组织的索引。小批量按清单中的目录规则长度从短到长探测，只查找以 `/` 结尾且仍有文件路径后缀的前缀。两种方式均先校验整条路径。
 
 Windows、Node.js 24、MoonBit JS 调试构建，比较 `d47a727` 和 `a64276a`。每组运行 5 次，以下为包含 CLI 启动、清单解析和 JSON 输出的整次审核中位数。六种样本的新旧报告均逐字节一致。
 
@@ -88,6 +88,16 @@ python -B scripts/benchmark_audit.py --workload duplicate-heavy BASELINE_JS CAND
 
 ```sh
 python -B scripts/benchmark_audit.py --workload prerequisite-heavy BASELINE_JS CANDIDATE_JS
+```
+
+## 12 月 11 日跨环境复查
+
+在 `2bca944` 干净检出完成四后端验收后，逐项复查了目录匹配、真实 Git 输入、公开 CI 和独立安装。Windows PowerShell 5.1 会将历史示例的 145 字节 Git 输出重编码为 296 字节，CLI 将该文件判为无效输入。README 现注明使用 Git Bash 的重定向命令，并给出 Windows PowerShell 下按字节读取的 Python 回放命令。独立安装的临时目录移至 `_build`，避免 Windows 沙箱默认临时路径下编译器处理深层依赖路径时失败。[使用说明](../README.md) · [独立安装脚本](../scripts/verify_consumer.py)
+
+优化前，一条很长但实际不匹配的目录规则会让小批量路径逐层探测。优化后，依据实际规则长度定位可匹配的分隔符，精确文件规则及浅层目录的优先顺序照旧。20 条深层路径、同一根目录下有一条很长的不相关规则时，Windows、Node.js 24 下的审核中位数从 0.591 秒降到 0.074 秒。两个 JS 调试构建交替运行各 5 次，包含启动和输出的耗时。其余九组的中位数相差不超过 6 毫秒，十组 JSON 报告逐字节一致。[审核基准脚本](../scripts/benchmark_audit.py)
+
+```sh
+python -B scripts/benchmark_audit.py --workload few-deep-mixed BASELINE_JS CANDIDATE_JS
 ```
 
 ## 复现清单

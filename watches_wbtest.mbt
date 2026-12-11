@@ -50,6 +50,29 @@ test "directory matching follows nonterminal Unicode components and excludes the
 }
 
 ///|
+test "small batches only match complete directory prefixes in precedence order" {
+  let graph = Graph::new([
+    {
+      id: "build",
+      depends_on: [],
+      watches: [
+        "src/ab𠮷/tool/", "src/ab/", "src/other/long-rule/", "src/", "src/ab𠮷/tool/main.mbt",
+        "src/ab𠮷/",
+      ],
+    },
+  ])
+  let path = "src/ab𠮷/tool/main.mbt"
+  let matches = graph.watches.match_path(path, None)
+  assert_eq(matches.map(index => graph.watches.rules[index].watch), [
+    path, "src/", "src/ab𠮷/", "src/ab𠮷/tool/",
+  ])
+  assert_eq(
+    matches,
+    graph.watches.match_path(path, graph.watches.prepare_directory_index(64)),
+  )
+}
+
+///|
 test "a missing directory prefix still rejects invalid later path components" {
   let graph = Graph::new([{ id: "a", depends_on: [], watches: ["src/"], }])
   let paths = Array::makei(64, index => "src/" + index.to_string())
