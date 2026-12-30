@@ -82,7 +82,7 @@ python -B scripts/benchmark_audit.py --workload duplicate-heavy BASELINE_JS CAND
 
 1. 审核先比较直接受影响和下游任务。只有候选清单里仍存在任务但它失去受影响角色时，才补齐候选的前置闭包以判断是漏跑还是降级。实际产生的任务诊断继续按基线批次和任务 ID 排序。
 2. CLI 帮助明确区分审核发现回归和基线覆盖不足。独立对照新增严格模式的覆盖清单、退出码、诊断顺序和 UTF-16 路径顺序，单元测试补上了同一路径的遗漏及多级前置降级。
-3. 本地验收和 CI 复用同一脚本。打包进入独立输出目录，消费端用工作区解析归档的真实版本。Mooncakes 复验随版本更新，`v0.4.0` 使用 `sssssurf/moon-impact-plan@0.4.0`。[验收脚本](../scripts/verify_acceptance.py)
+3. 本地验收和 CI 复用同一脚本。打包进入独立输出目录，消费端用工作区解析归档的真实版本。Mooncakes 复验随版本更新，`v0.4.1` 使用 `sssssurf/moon-impact-plan@0.4.1`。[验收脚本](../scripts/verify_acceptance.py)
 
 在 Windows 使用 Node.js 24 和 MoonBit JS 调试构建，550 条不同的精确文件路径分别触发通过审核的任务。两份清单共有 1,802 项任务，其中 1,800 项为执行前置任务。与 `2bcd20f` 交替运行，各取 5 次包含启动和输出的中位数，审核由 0.251 秒降到 0.096 秒。其余八组继续复测精确规则、目录规则、重复路径和多种任务密度，九组报告均逐字节一致。[审核基准脚本](../scripts/benchmark_audit.py)
 
@@ -110,7 +110,7 @@ python -B scripts/benchmark_audit.py --workload few-deep-mixed BASELINE_JS CANDI
 python -B scripts/benchmark_plan.py 0bef467 4a4bc57
 ```
 
-完整检出执行验收时会用两个标签的 Git 差异验证路径快照。`v0.4.0` 源码 ZIP 可在解压后运行 `python -B scripts/verify_acceptance.py --source-archive`。该模式将生成的接口与解压时的接口文件对照，并使用随附快照复现审核。[验收说明](acceptance.md)
+完整检出执行验收时会用两个标签的 Git 差异验证路径快照。`v0.4.1` 源码 ZIP 可在解压后运行 `python -B scripts/verify_acceptance.py --source-archive`。该模式将生成的接口与解压时的接口文件对照，并使用随附快照复现审核。[验收说明](acceptance.md)
 
 ## 复现清单
 
@@ -119,7 +119,7 @@ python -B scripts/benchmark_plan.py 0bef467 4a4bc57
 - [CLI 复验](../scripts/verify_cli.py) 用独立 Git 仓库产生跨目录重命名的真实 NUL 分隔输入，另查退出码、错误诊断和 UTF-8 路径。临时提交禁用签名，可在启用了 Git 提交签名的机器上复验。0.1.1 增加缺失文件、目录和超限文件的错误复测。
 - [独立算法对照](../scripts/verify_oracle.py) 用全图多轮扫描计算集合和批次。固定种子验证 48 个 DAG、48 次输入重排及 48 次严格清单审核，并核对审核原因中的源路径、匹配规则、最短下游关系和降级任务的前置依赖边。
 - [独立消费者复验](../scripts/verify_consumer.py) 从本地发布归档或固定的 Mooncakes 版本安装，在单独模块调用计划和审核 API。
-- [CI 工作流](../.github/workflows/ci.yml) 在四个 MoonBit 后端执行检查、构建与测试。JS 作业额外跑 CLI、独立对照、格式与接口检查。
+- [CI 工作流](https://github.com/sssssurf/moon-impact-plan/blob/v0.4.1/.github/workflows/ci.yml) 在四个 MoonBit 后端执行检查、构建与测试。JS 作业还检查 CLI、独立对照结果、格式、接口和发布包内 Markdown 相对链接的目标文件。
 
 ## AI 辅助记录
 

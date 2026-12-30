@@ -2,13 +2,16 @@
 import argparse
 import json
 from pathlib import Path
+import posixpath
+import re
 import subprocess
 import tempfile
+from urllib.parse import unquote, urlsplit
 from zipfile import ZipFile
 
 
 MODULE = "sssssurf/moon-impact-plan"
-REGISTRY_VERSION = "0.4.0"
+REGISTRY_VERSION = "0.4.1"
 BUILD = Path(__file__).resolve().parents[1] / "_build"
 EXAMPLE = '''fn main {
   let manifest =
@@ -44,6 +47,28 @@ EXPECTED_AUDIT = {
 }
 
 
+def verify_package_links(archive):
+    """Resolve inline Markdown file links against the ZIP, never the checkout."""
+    files = {entry.filename for entry in archive.infolist() if not entry.is_dir()}
+    checked = 0
+    missing = []
+    for name in sorted(files):
+        if not name.endswith(".md"):
+            continue
+        markdown = archive.read(name).decode("utf-8")
+        for link in re.findall(r"\]\(([^)\s]+)", markdown):
+            url = urlsplit(link)
+            if url.scheme or url.netloc or not url.path:
+                continue
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(url.path)))
+            if target not in files:
+                missing.append(f"{name} -> {link}")
+            checked += 1
+    if missing:
+        raise ValueError("Missing package link targets: " + ", ".join(missing))
+    print(f"Verified {checked} local Markdown links in the package.")
+
+
 def run(directory, *args):
     result = subprocess.run(
         ["moon", *args], cwd=directory, capture_output=True,
@@ -76,8 +101,14 @@ def main():
         (consumer / "main.mbt").write_text(EXAMPLE, encoding="utf-8")
         if args.archive:
             with ZipFile(args.archive) as archive:
-                required = {"LICENSE", "README.md", "moon.mod", "moon.pkg", "pkg.generated.mbti"}
-                assert required.issubset(archive.namelist()), required - set(archive.namelist())
+                required = {
+                    "LICENSE", "README.md", "moon.mod", "moon.pkg", "pkg.generated.mbti",
+                    "docs/acceptance.md", "docs/verification.md",
+                }
+                missing = required - set(archive.namelist())
+                if missing:
+                    raise ValueError(f"Missing package files: {sorted(missing)}")
+                verify_package_links(archive)
                 archive.extractall(directory / "library")
             (directory / "moon.work").write_text(
                 'members = ["consumer", "library"]\n', encoding="utf-8",

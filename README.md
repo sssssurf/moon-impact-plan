@@ -78,7 +78,7 @@ CI 可以在两份清单之后增加 `--require-baseline-coverage`。严格审�
 ## 在 MoonBit 项目中使用
 
 ```sh
-moon add sssssurf/moon-impact-plan@0.4.0
+moon add sssssurf/moon-impact-plan@0.4.1
 ```
 
 在调用方的 `moon.pkg` 中导入该包。
@@ -104,7 +104,7 @@ fn main {
 
 ## 验证和许可证
 
-完整 Git 检出可运行 `python -B scripts/verify_acceptance.py`。如果使用[v0.4.0 源码 ZIP](https://github.com/sssssurf/moon-impact-plan/archive/refs/tags/v0.4.0.zip)，解压后在包含 `moon.mod` 的目录运行下面的命令。需要安装 Git、MoonBit、Node.js 和 Python 3。脚本会在临时 Git 仓库中验证真实重命名，并用随附的 8 条历史路径重放规则审核。完整检出还会把这些路径与两个发布标签的 Git 差异逐字节核对。
+完整 Git 检出可运行 `python -B scripts/verify_acceptance.py`。如果使用[v0.4.1 源码 ZIP](https://github.com/sssssurf/moon-impact-plan/archive/refs/tags/v0.4.1.zip)，解压后在包含 `moon.mod` 的目录运行下面的命令。需要安装 Git、MoonBit、Node.js 和 Python 3。脚本会在临时 Git 仓库中验证真实重命名，并用随附的 8 条历史路径重放规则审核。完整检出还会把这些路径与两个发布标签的 Git 差异逐字节核对。
 
 ```sh
 python -B scripts/verify_acceptance.py --source-archive
