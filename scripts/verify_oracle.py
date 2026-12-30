@@ -15,6 +15,23 @@ def path_key(path):
     return path.encode("utf-16-be")
 
 
+def declared_watches(spec):
+    return {task["id"]: task["watches"] for task in spec["tasks"]}
+
+
+def verify_affected_reason(task, path, reason, watches, distances, dependencies):
+    assert reason["path"] == path, reason
+    if distances[task] == 0:
+        eligible = [watch for watch in watches[task] if matches(watch, path)]
+        assert reason["kind"] == "direct", reason
+        assert reason["watch"] == min(eligible, key=lambda watch: (watch.endswith("/"), len(watch)))
+    else:
+        assert reason["kind"] == "downstream", reason
+        via = reason["via"]
+        assert via in dependencies[task] and via in distances, reason
+        assert distances[via] + 1 == distances[task], reason
+
+
 def reference(spec, changed):
     declarations = {task["id"]: task for task in spec["tasks"]}
     dependencies = {key: set(task["depends_on"]) for key, task in declarations.items()}
@@ -59,21 +76,15 @@ def verify(spec, changed, report):
     assert tasks(report) == stages, (spec, changed, report, stages)
     assert report["unmatched"] == unmatched
     explanation = reasons(report)
-    declarations = {task["id"]: task["watches"] for task in spec["tasks"]}
+    watches = declared_watches(spec)
 
     for key, reason in explanation.items():
-        if direct[key]:
-            assert reason["kind"] == "direct"
-            assert reason["path"] == min(direct[key], key=path_key)
-            eligible = [watch for watch in declarations[key] if matches(watch, reason["path"])]
-            assert reason["watch"] == min(eligible, key=lambda watch: (watch.endswith("/"), len(watch)))
-            continue
         if key in distances:
-            assert reason["kind"] == "downstream"
-            via = reason["via"]
-            assert via in prerequisites[key]
-            assert distances[via] + 1 == distances[key]
-            assert explanation[via]["path"] == reason["path"]
+            if direct[key]:
+                path = min(direct[key], key=path_key)
+            else:
+                path = explanation[reason["via"]]["path"]
+            verify_affected_reason(key, path, reason, watches, distances, prerequisites)
             continue
 
         # Follow prerequisite witnesses until an affected consumer is reached.
@@ -93,15 +104,17 @@ def verify(spec, changed, report):
 def reference_audit(base, candidate, paths):
     expected = []
     baseline_unmatched = []
+    evidence = {}
     for path in sorted(set(paths), key=path_key):
-        old_stages, old_unknown, _, old_affected, _ = reference(base, [path])
-        stages, new_unknown, _, new_affected, _ = reference(candidate, [path])
+        old_stages, old_unknown, _, old_affected, old_edges = reference(base, [path])
+        stages, new_unknown, _, new_affected, new_edges = reference(candidate, [path])
         if old_unknown:
             baseline_unmatched.append(path)
             continue
         if new_unknown:
             expected.append(("path_uncovered", path, None))
         new_tasks = {key for stage in stages for key in stage}
+        evidence[path] = old_affected, old_edges, new_tasks, new_edges
         for stage in old_stages:
             for key in stage:
                 if key not in old_affected:
@@ -110,10 +123,11 @@ def reference_audit(base, candidate, paths):
                     expected.append(("task_omitted", path, key))
                 elif key not in new_affected:
                     expected.append(("task_downgraded", path, key))
-    return expected, baseline_unmatched
+    return expected, baseline_unmatched, evidence
 
 
-def verify_audit(expected, baseline_unmatched, paths, report):
+def verify_audit(base, expectation, paths, report):
+    expected, baseline_unmatched, evidence = expectation
     actual = [
         (item["kind"], item["path"], item.get("task"))
         for item in report["regressions"]
@@ -122,6 +136,18 @@ def verify_audit(expected, baseline_unmatched, paths, report):
     assert report["checked_paths"] == len(set(paths))
     assert actual == expected, (report, expected)
     assert report["baseline_unmatched"] == baseline_unmatched
+    watches = declared_watches(base)
+    for item in report["regressions"]:
+        if item["kind"] == "path_uncovered":
+            continue
+        path, task = item["path"], item["task"]
+        old_affected, old_edges, new_tasks, new_edges = evidence[path]
+        verify_affected_reason(task, path, item["baseline_reason"], watches, old_affected, old_edges)
+        if item["kind"] == "task_downgraded":
+            candidate_reason = item["candidate_reason"]
+            assert candidate_reason["kind"] == "prerequisite", candidate_reason
+            via = candidate_reason["via"]
+            assert via in new_tasks and task in new_edges[via], candidate_reason
 
 
 def main():
@@ -161,13 +187,14 @@ def main():
                 for task in graph["tasks"]
             ]}
             candidate_path.write_text(json.dumps(candidate, ensure_ascii=False), encoding="utf-8")
-            expected, baseline_unmatched = reference_audit(graph, candidate, paths)
+            expectation = reference_audit(graph, candidate, paths)
+            expected, baseline_unmatched, _ = expectation
             status = 5 if not paths or baseline_unmatched else 4 if expected else 0
             audit = invoke(
                 "audit", manifest, candidate_path, "--require-baseline-coverage", "--", *paths,
                 status=status,
             )
-            verify_audit(expected, baseline_unmatched, paths, audit)
+            verify_audit(graph, expectation, paths, audit)
 
     print("Independent reference matched 48 DAGs, 48 input permutations, and 48 strict manifest audits.")
 

@@ -49,7 +49,7 @@ def test_real_rename(directory):
     target.parent.mkdir()
     source.write_text('{"version": 1}\n', encoding="utf-8")
     git(repo, "add", ".")
-    git(repo, "commit", "-qm", "Initial contract")
+    git(repo, "commit", "--no-gpg-sign", "-qm", "Initial contract")
     git(repo, "mv", "libs/contracts/契约 v1.json", "docs/契约 v1.json")
     listing = directory / "paths.z"
     listing.write_bytes(git(repo, "diff", "--cached", "--name-only", "--no-renames", "-z"))

@@ -6,9 +6,23 @@ from pathlib import Path
 from verify_cli import ROOT, invoke, reasons
 
 
+HISTORY_TAGS = ("v0.1.0", "v0.1.1")
+
+
 def main():
+    refs = [f"refs/tags/{tag}" for tag in HISTORY_TAGS]
+    for ref in refs:
+        found = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+            cwd=ROOT, capture_output=True, timeout=20,
+        )
+        if found.returncode:
+            raise SystemExit(
+                f"Historical replay needs {ref}. Use a full Git clone with tags, "
+                "or fetch the release tags in the existing checkout."
+            )
     paths = subprocess.check_output(
-        ["git", "diff", "--name-only", "--no-renames", "-z", "v0.1.0", "v0.1.1", "--"],
+        ["git", "diff", "--name-only", "--no-renames", "-z", *refs, "--"],
         cwd=ROOT, timeout=20,
     )
     baseline = ROOT / "examples/rule-audit/baseline.json"

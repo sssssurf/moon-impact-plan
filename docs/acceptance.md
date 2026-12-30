@@ -2,6 +2,15 @@
 
 项目为 Moon Impact Plan，验收版本为 `v0.3.0`。申报基线为 `v0.2.0`。核心交付是 MoonBit 任务计划库、Node.js CLI 和逐路径 CI 规则审核。报告覆盖输入路径、显式任务关系及监视规则，由调用方的 CI 执行计划。
 
+## 公开验收证据
+
+| 核对项 | 对应证据 |
+| --- | --- |
+| 验收源码 | `v0.3.0` 标签指向 `6d3270702396a3d60b5d876adf7eda8274b26f11`。[GitHub 发布版](https://github.com/sssssurf/moon-impact-plan/releases/tag/v0.3.0) |
+| 本期开发记录 | 严格审核、结构化错误、真实历史回放和一键验收随本期 PR 合入。[本期开发 PR](https://github.com/sssssurf/moon-impact-plan/pull/5) · [申报基线至验收版的提交差异](https://github.com/sssssurf/moon-impact-plan/compare/v0.2.0...v0.3.0) |
+| 构建和测试 | JS、native、Wasm 和 Wasm GC 均通过 CI。公开版每个后端通过 20 项 MoonBit 测试。[对应提交的 GitHub CI](https://github.com/sssssurf/moon-impact-plan/actions/runs/48091331357) |
+| 库发布物 | `sssssurf/moon-impact-plan@0.3.0`。[Mooncakes 包文档](https://mooncakes.io/docs/sssssurf/moon-impact-plan%400.3.0) · [归档下载](https://download.mooncakes.io/user/sssssurf/moon-impact-plan/0.3.0.zip) |
+
 ## 申报场景和复现
 
 | 场景 | 操作与预期结果 |
@@ -24,7 +33,7 @@
 
 ## 验收命令
 
-需要 Git、带全部历史标签的仓库、MoonBit 工具链、Node.js 24 和 Python 3。验收使用过 moonc `1.0.0-rc1`。
+需要 Git、MoonBit 工具链、Node.js 24 和 Python 3。验收使用过 moonc `1.0.0-rc1`。历史回放需要 `v0.1.0` 和 `v0.1.1` 两个标签。以下命令使用默认的完整 Git 克隆。
 
 ```sh
 git clone https://github.com/sssssurf/moon-impact-plan.git
@@ -33,7 +42,16 @@ git checkout v0.3.0
 python -B scripts/verify_acceptance.py
 ```
 
-在当前开发分支上也可运行同一命令。`--target js` 只跑 JS 后端以及 CLI、历史回放、独立算法对照和归档安装，其余三个后端可分别用 `--target native`、`--target wasm` 和 `--target wasm-gc` 检查。CI 用这四个目标分开运行。归档检查使用本次构建生成的包。
+如果只需复现参赛演示，可在同一个 `v0.3.0` 检出运行下面的命令。Git Bash 和 PowerShell 都可以直接执行。回放会打印实际检查的路径数、发现的漏跑项数，以及恢复规则后的验证结果。
+
+```sh
+moon build --target js --frozen --deny-warn
+node _build/js/debug/build/cmd/plan/plan.js plan examples/monorepo.json -- README.md
+node _build/js/debug/build/cmd/plan/plan.js plan examples/monorepo.json -- apps/api/handler.mbt
+python -B scripts/verify_history.py
+```
+
+本地开发分支的验收脚本另支持 `--target js`，用于运行 JS 后端、CLI、历史回放、独立算法对照和归档安装。`--target native`、`--target wasm` 和 `--target wasm-gc` 分别运行对应的后端检查。
 
 核对 Mooncakes 发布版。
 
@@ -41,6 +59,8 @@ python -B scripts/verify_acceptance.py
 moon update
 python -B scripts/verify_consumer.py --registry
 ```
+
+下载已发布的 ZIP 后，也可以用 `python -B scripts/verify_consumer.py --archive` 加上归档路径，在独立模块中验证计划和审核 API。公开归档的 SHA-256 为 `73b4bf46be5e778853610705d514ab21f70ba0e8b0b082b7e5756f7a8c783838`。
 
 ## 对照公开验收要求
 
