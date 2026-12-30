@@ -104,6 +104,14 @@ fn main {
 
 ## 验证和许可证
 
+完整 Git 检出可运行 `python -B scripts/verify_acceptance.py`。如果使用当前开发版的源码 ZIP，解压后在包含 `moon.mod` 的目录运行下面的命令。需要安装 Git、MoonBit、Node.js 和 Python 3。脚本会在临时 Git 仓库中验证真实重命名，并用随附的 8 条历史路径重放规则审核。完整检出还会把这些路径与两个发布标签的 Git 差异逐字节核对。
+
+```sh
+python -B scripts/verify_acceptance.py --source-archive
+```
+
+只验证 JS 后端时可运行以下命令。
+
 ```sh
 moon check --target js --deny-warn
 moon build --target js --deny-warn

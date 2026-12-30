@@ -51,8 +51,6 @@ node _build/js/debug/build/cmd/plan/plan.js plan examples/monorepo.json -- apps/
 python -B scripts/verify_history.py
 ```
 
-本地开发分支的验收脚本另支持 `--target js`，用于运行 JS 后端、CLI、历史回放、独立算法对照和归档安装。`--target native`、`--target wasm` 和 `--target wasm-gc` 分别运行对应的后端检查。
-
 核对 Mooncakes 发布版。
 
 ```sh
@@ -61,6 +59,12 @@ python -B scripts/verify_consumer.py --registry
 ```
 
 下载已发布的 ZIP 后，也可以用 `python -B scripts/verify_consumer.py --archive` 加上归档路径，在独立模块中验证计划和审核 API。公开归档的 SHA-256 为 `73b4bf46be5e778853610705d514ab21f70ba0e8b0b082b7e5756f7a8c783838`。
+
+## 本地优化版的源码 ZIP 复验
+
+解压后在包含 `moon.mod` 的目录运行 `python -B scripts/verify_acceptance.py --source-archive`。需要安装 Git、MoonBit、Node.js 和 Python 3。脚本会检查四个后端、格式和公开接口，运行 CLI、独立算法对照、打包与消费端验证。输出中的 `Bundled snapshot` 表示使用随附的历史路径快照。
+
+在开发分支的完整 Git 检出运行 `python -B scripts/verify_acceptance.py`。脚本会直接读取两个发布标签的差异，核对快照后用 Git 原始输出回放。开发版另支持 `--target js`、`--target native`、`--target wasm` 和 `--target wasm-gc` 单独复验各后端。[历史路径快照](../examples/rule-audit/history.json)
 
 ## 对照公开验收要求
 

@@ -1,0 +1,10 @@
+[
+  ".github/workflows/ci.yml",
+  "CHANGELOG.md",
+  "README.md",
+  "cmd/plan/main.mbt",
+  "docs/verification.md",
+  "moon.mod",
+  "scripts/verify_cli.py",
+  "scripts/verify_consumer.py"
+]

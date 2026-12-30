@@ -150,6 +150,27 @@ def verify_audit(base, expectation, paths, report):
             assert via in new_tasks and task in new_edges[via], candidate_reason
 
 
+def verify_shared_rules(manifest, candidate_path):
+    graph = {"version": 1, "tasks": [
+        {"id": "compile", "depends_on": [], "watches": ["src/", "src/a/000.mbt"]},
+        {"id": "lint", "depends_on": [], "watches": ["src/"]},
+        {"id": "test", "depends_on": ["compile"], "watches": ["src/z/"]},
+    ]}
+    candidate = {"version": 1, "tasks": [
+        {**graph["tasks"][0], "watches": ["src/z/"]}, *graph["tasks"][1:],
+    ]}
+    manifest.write_text(json.dumps(graph), encoding="utf-8")
+    candidate_path.write_text(json.dumps(candidate), encoding="utf-8")
+    for size in (63, 64, 128):
+        paths = [f"src/a/{i:03}.mbt" for i in reversed(range(size - 2))]
+        paths.extend(["src/z/test.mbt", "src/a/000.mbt", "other"])
+        verify(graph, paths, invoke("plan", manifest, "--reject-unmatched", "--", *paths, status=3))
+        audit = invoke(
+            "audit", manifest, candidate_path, "--require-baseline-coverage", "--", *paths, status=5,
+        )
+        verify_audit(graph, reference_audit(graph, candidate, paths), paths, audit)
+
+
 def main():
     rng = random.Random(20261207)
     files = [f"src/{name}/{leaf}" for name in "abc" for leaf in ("x", "yz", "🔧", "\ue000")]
@@ -195,8 +216,10 @@ def main():
                 status=status,
             )
             verify_audit(graph, expectation, paths, audit)
+        verify_shared_rules(manifest, candidate_path)
 
     print("Independent reference matched 48 DAGs, 48 input permutations, and 48 strict manifest audits.")
+    print("Shared-rule plans and audits matched for 63, 64 and 128 distinct paths.")
 
 
 if __name__ == "__main__":

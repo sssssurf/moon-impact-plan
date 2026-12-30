@@ -174,6 +174,14 @@ def main():
             result = invoke("plan", MANIFEST, "--changed-z", changed, status=2)
             assert result["error"] == "invalid_input", result
 
+        for data in (b"\0", b"\0README.md\0", b"README.md\0\0other\0", b"\0" * (8 * 1024 * 1024)):
+            changed.write_bytes(data)
+            error = invoke("audit", MANIFEST, MANIFEST, "--changed-z", changed, status=2)
+            assert error == {
+                "version": 1, "error": "invalid_input", "input": "changed_paths",
+                "message": 'invalid changed path ""',
+            }, error
+
     print("CLI examples passed, including a real Git rename, error exits, and UTF-8 path cases.")
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Reuse stable task ordering and directory matches when planning batches of changes.
+- Limit repeated audit traversals while retaining each path's regression evidence.
+- Detect empty entries in NUL-delimited Git input during parsing.
+- Verify source archives using a bundled path snapshot checked against the release tags in CI.
+
 ## 0.3.0
 
 - Report baseline path coverage and add a strict audit mode for incomplete or empty baselines.

@@ -93,11 +93,28 @@ fn WatchIndex::match_paths(
   let hits : Map[Int32, PathHit] = Map([])
   let directories = self.prepare_directory_index(ordered.length())
   let unmatched = []
+  let expanded : Map[Int32, Unit] = Map([])
   for path in ordered {
     validate_changed_path(path)
     let matching = self.match_path(path, directories)
     if matching.is_empty() {
       unmatched.push(path)
+      continue
+    }
+    if ordered.length() > 1 {
+      // Sorted paths give a shared rule its first witness on its first hit.
+      // Later hits still cover the path, but cannot select another task.
+      matching.retain(rule => {
+        let entry = self.rules[rule]
+        if entry.tasks.length() == 1 || !entry.watch.has_suffix("/") {
+          return true
+        }
+        if expanded.contains(rule) {
+          return false
+        }
+        expanded[rule] = ()
+        true
+      })
     }
     self.record_matches(path, matching, hits)
   }

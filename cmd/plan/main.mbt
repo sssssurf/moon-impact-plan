@@ -75,7 +75,14 @@ fn changed_paths(
       guard text.strip_suffix("\u{0}") is Some(entries) else {
         raise @impact.Invalid("changed path file must end with a NUL byte")
       }
-      entries.split("\u{0}").map(path => path.to_owned()).to_array()
+      let paths = []
+      for path in entries.split("\u{0}") {
+        if path.is_empty() {
+          raise @impact.Invalid("invalid changed path \"\"")
+        }
+        paths.push(path.to_owned())
+      }
+      paths
     }
     _ =>
       raise @impact.Invalid(

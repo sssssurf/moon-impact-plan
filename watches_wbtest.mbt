@@ -22,6 +22,26 @@ test "unmatched is reported per path even after a task is selected" {
 }
 
 ///|
+test "a shared rule keeps its first witness and later paths can select new tasks" {
+  let graph = Graph::new([
+    { id: "a", depends_on: [], watches: ["src/", "src/a"], },
+    { id: "b", depends_on: [], watches: ["src/"], },
+    { id: "c", depends_on: [], watches: ["src/z/"], },
+  ])
+  let paths = Array::makei(70, i => "src/main/" + i.to_string())
+  paths.push("src/z/main")
+  paths.push("src/a")
+  paths.push("unknown")
+  let plan = graph.plan(paths)
+  assert_eq(plan.unmatched, ["unknown"])
+  assert_true(plan.stages[0][0].reason is Direct("src/a", "src/a"))
+  assert_true(plan.stages[0][1].reason is Direct("src/a", "src/"))
+  assert_true(plan.stages[0][2].reason is Direct("src/z/main", "src/z/"))
+  let next = graph.plan(["src/new", "src/other"])
+  assert_true(next.stages[0][1].reason is Direct("src/new", "src/"))
+}
+
+///|
 test "directory matching follows nonterminal Unicode components and excludes the directory itself" {
   let graph = Graph::new([
     { id: "deep", depends_on: [], watches: ["modules/实验/𠮷/"], },

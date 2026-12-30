@@ -14,8 +14,7 @@ extern "js" fn clock_ms() -> Double =
   #| () => performance.now()
 
 ///|
-fn measure(graph : @impact.Graph, path : String, iterations : Int, expected : Int) -> Double raise {
-  let input = [path]
+fn measure(graph : @impact.Graph, input : Array[String], iterations : Int, expected : Int) -> Double raise {
   let start = clock_ms()
   for _ in 0..<iterations {
     let plan = graph.plan(input)
@@ -39,10 +38,12 @@ fn main {
     tasks.push({ id: "unrelated-" + index.to_string(), depends_on: [], watches: ["all/"] })
   }
   let graph = @impact.Graph::new(tasks)
-  ignore(measure(graph, "src/Main.mbt", 40, 3))
-  ignore(measure(graph, "all/input", 10, 7997))
-  println("sparse=" + measure(graph, "src/Main.mbt", 3000, 3).to_string())
-  println("dense=" + measure(graph, "all/input", 35, 7997).to_string())
+  let shared = Array::makei(1000, i => "all/" + i.to_string())
+  ignore(measure(graph, ["src/Main.mbt"], 40, 3))
+  ignore(measure(graph, ["all/input"], 10, 7997))
+  println("sparse=" + measure(graph, ["src/Main.mbt"], 3000, 3).to_string())
+  println("dense=" + measure(graph, ["all/input"], 35, 7997).to_string())
+  println("shared=" + measure(graph, shared, 3, 7997).to_string())
 }
 '''
 
@@ -91,14 +92,14 @@ def main():
             if warmup.returncode:
                 raise RuntimeError(warmup.stderr + warmup.stdout)
             launch.append((variant, consumer))
-        times = {variant: {"sparse": [], "dense": []} for variant, _ in launch}
+        times = {variant: {"sparse": [], "dense": [], "shared": []} for variant, _ in launch}
         for run in range(5):
             for variant, consumer in (launch if run % 2 == 0 else reversed(launch)):
                 result = subprocess.run(
                     command, cwd=consumer, capture_output=True, encoding="utf-8",
                     timeout=60, check=True,
                 )
-                for mode, value in re.findall(r"^(sparse|dense)=([0-9.]+)$", result.stdout, re.M):
+                for mode, value in re.findall(r"^(sparse|dense|shared)=([0-9.]+)$", result.stdout, re.M):
                     times[variant][mode].append(float(value))
         for variant, by_mode in times.items():
             for mode, values in by_mode.items():
