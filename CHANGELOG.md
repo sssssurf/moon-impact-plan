@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Link to the tagged GitHub workflow from Mooncakes documentation.
+- Check local Markdown links against the packaged ZIP during acceptance and CI.
+
 ## 0.4.0
 
 - Declare Graph as an opaque type for MoonBit 1.0.0-rc3 while keeping its public methods unchanged.

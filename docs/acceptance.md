@@ -1,15 +1,15 @@
 # 12 月赛项目验收说明
 
-项目为 Moon Impact Plan，验收版本为 `v0.4.0`。申报基线为 `v0.2.0`。核心交付是 MoonBit 任务计划库、Node.js CLI 和逐路径 CI 规则审核。报告覆盖输入路径、显式任务关系及监视规则，由调用方的 CI 执行计划。
+项目为 Moon Impact Plan，验收版本为 `v0.4.1`。申报基线为 `v0.2.0`。核心交付是 MoonBit 任务计划库、Node.js CLI 和逐路径 CI 规则审核。报告覆盖输入路径、显式任务关系及监视规则，由调用方的 CI 执行计划。
 
 ## 公开验收证据
 
 | 核对项 | 对应证据 |
 | --- | --- |
-| 验收源码 | [GitHub v0.4.0 发布页](https://github.com/sssssurf/moon-impact-plan/releases/tag/v0.4.0) · [源码 ZIP](https://github.com/sssssurf/moon-impact-plan/archive/refs/tags/v0.4.0.zip) |
-| 本期开发记录 | [严格审核与历史回放 PR](https://github.com/sssssurf/moon-impact-plan/pull/5) · [本次优化](https://github.com/sssssurf/moon-impact-plan/compare/v0.3.0...v0.4.0) · [申报以来的变更](https://github.com/sssssurf/moon-impact-plan/compare/v0.2.0...v0.4.0) |
+| 验收源码 | [GitHub v0.4.1 发布页](https://github.com/sssssurf/moon-impact-plan/releases/tag/v0.4.1) · [源码 ZIP](https://github.com/sssssurf/moon-impact-plan/archive/refs/tags/v0.4.1.zip) |
+| 本期开发记录 | [严格审核与历史回放 PR](https://github.com/sssssurf/moon-impact-plan/pull/5) · [本次优化](https://github.com/sssssurf/moon-impact-plan/compare/v0.3.0...v0.4.1) · [申报以来的变更](https://github.com/sssssurf/moon-impact-plan/compare/v0.2.0...v0.4.1) |
 | 构建和测试 | JS、native、Wasm 和 Wasm GC 每个后端运行 31 项 MoonBit 测试。JS 作业另查 CLI、历史回放、算法对照和归档安装。[GitHub CI](https://github.com/sssssurf/moon-impact-plan/actions/workflows/ci.yml) |
-| 库发布物 | `sssssurf/moon-impact-plan@0.4.0`。[Mooncakes 包文档](https://mooncakes.io/docs/sssssurf/moon-impact-plan%400.4.0) · [归档下载](https://download.mooncakes.io/user/sssssurf/moon-impact-plan/0.4.0.zip) |
+| 库发布物 | `sssssurf/moon-impact-plan@0.4.1`。[Mooncakes 包文档](https://mooncakes.io/docs/sssssurf/moon-impact-plan%400.4.1) · [归档下载](https://download.mooncakes.io/user/sssssurf/moon-impact-plan/0.4.1.zip) |
 
 ## 申报场景和复现
 
@@ -37,6 +37,10 @@
 - 审核复用相同命中组合的计算结果，并保留每条路径的漏跑证据。独立实现对照覆盖 48 个依赖图、48 次输入重排、48 次严格审核，以及 63、64、128 条不同路径的规则匹配。
 - 提前拒绝 NUL 分隔清单内的空路径。新增源码 ZIP 复验。为适配 MoonBit 1.0.0-rc3，`Graph` 改用不透明类型声明，公开方法签名和报告格式保持不变。[测量方法与结果](verification.md)
 
+## v0.4.1 发布包文档修复
+
+Mooncakes 发布包不含 GitHub 工作流目录。工程验证文档改为直接链接到本版本的 GitHub 工作流。验收脚本会在安装前逐项核对归档中 Markdown 相对文件链接的目标。库和命令行行为与 v0.4.0 一致。
+
 ## 验收命令
 
 需要 Git、MoonBit 工具链、Node.js 24 和 Python 3。接口检查在临时副本中重新生成文件，仅统一 moonc `1.0.0-rc1` 和 `1.0.0-rc3` 的两种首行生成器注释。历史回放需要 `v0.1.0` 和 `v0.1.1` 两个标签。以下命令使用默认的完整 Git 克隆。
@@ -44,11 +48,11 @@
 ```sh
 git clone https://github.com/sssssurf/moon-impact-plan.git
 cd moon-impact-plan
-git checkout v0.4.0
+git checkout v0.4.1
 python -B scripts/verify_acceptance.py
 ```
 
-如果只需复现参赛演示，可在同一个 `v0.4.0` 检出运行下面的命令。Git Bash 和 PowerShell 都可以直接执行。回放会打印实际检查的路径数、发现的漏跑项数，以及恢复规则后的验证结果。
+如果只需复现参赛演示，可在同一个 `v0.4.1` 检出运行下面的命令。Git Bash 和 PowerShell 都可以直接执行。回放会打印实际检查的路径数、发现的漏跑项数，以及恢复规则后的验证结果。
 
 ```sh
 moon build --target js --frozen --deny-warn
