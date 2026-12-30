@@ -78,9 +78,10 @@ def main():
             consumer.mkdir()
             (work / "moon.work").write_text('members = ["source", "consumer"]\n', encoding="utf-8")
             (consumer / "moon.mod").write_text(
-                'name = "verification/benchmark"\nimport {\n  "sssssurf/moon-impact-plan@0.3.0",\n}\n',
+                'name = "verification/benchmark"\nimport {\n  "sssssurf/moon-impact-plan@0.0.0",\n}\n',
                 encoding="utf-8",
             )
+            subprocess.run(["moon", "work", "sync"], cwd=consumer, check=True)
             (consumer / "moon.pkg").write_text(
                 'import {\n  "sssssurf/moon-impact-plan" @impact,\n}\n\npkgtype(kind: "executable")\n',
                 encoding="utf-8",

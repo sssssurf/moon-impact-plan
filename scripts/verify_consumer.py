@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 
 MODULE = "sssssurf/moon-impact-plan"
-REGISTRY_VERSION = "0.3.0"
+REGISTRY_VERSION = "0.4.0"
 BUILD = Path(__file__).resolve().parents[1] / "_build"
 EXAMPLE = '''fn main {
   let manifest =

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Reuse stable task ordering and directory matches when planning batches of changes.
 - Limit repeated audit traversals while retaining each path's regression evidence.

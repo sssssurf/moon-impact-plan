@@ -76,13 +76,13 @@ python -B scripts/benchmark_audit.py --workload duplicate-heavy BASELINE_JS CAND
 
 ## 审核与验收脚本复查
 
-以 `2bcd20f` 为起点，先检查公开验收证据、版本化接口、图遍历和路径边界、CLI 诊断、CI 入口和归档安装。公开包中的 21 个实现、接口和文档条目与 `v0.3.0` Git 标签一致。基线从干净检出通过全套验收。定向检查复现了审核通过时的前置遍历、退出码 `4` 的帮助说明歧义，以及版本变化后验收脚本仍查找旧归档的问题。[公开验收版 CI](https://github.com/sssssurf/moon-impact-plan/actions/runs/48091331357)
+以 `2bcd20f` 为起点，先检查公开验收证据、版本化接口、图遍历和路径边界、CLI 诊断、CI 入口和归档安装。公开包中的 21 个实现、接口和文档条目与 `v0.3.0` Git 标签一致。基线从干净检出通过全套验收。定向检查复现了审核通过时的前置遍历、退出码 `4` 的帮助说明歧义，以及版本变化后验收脚本仍查找旧归档的问题。[v0.3.0 CI](https://github.com/sssssurf/moon-impact-plan/actions/runs/48091331357)
 
 按检查结果执行三项改动。
 
 1. 审核先比较直接受影响和下游任务。只有候选清单里仍存在任务但它失去受影响角色时，才补齐候选的前置闭包以判断是漏跑还是降级。实际产生的任务诊断继续按基线批次和任务 ID 排序。
 2. CLI 帮助明确区分审核发现回归和基线覆盖不足。独立对照新增严格模式的覆盖清单、退出码、诊断顺序和 UTF-16 路径顺序，单元测试补上了同一路径的遗漏及多级前置降级。
-3. 本地验收和 CI 复用同一脚本。打包进入独立输出目录，消费端用工作区解析归档的真实版本。Mooncakes 复验仍固定已发布的 `0.3.0`。[验收脚本](../scripts/verify_acceptance.py)
+3. 本地验收和 CI 复用同一脚本。打包进入独立输出目录，消费端用工作区解析归档的真实版本。Mooncakes 复验随版本更新，`v0.4.0` 使用 `sssssurf/moon-impact-plan@0.4.0`。[验收脚本](../scripts/verify_acceptance.py)
 
 在 Windows 使用 Node.js 24 和 MoonBit JS 调试构建，550 条不同的精确文件路径分别触发通过审核的任务。两份清单共有 1,802 项任务，其中 1,800 项为执行前置任务。与 `2bcd20f` 交替运行，各取 5 次包含启动和输出的中位数，审核由 0.251 秒降到 0.096 秒。其余八组继续复测精确规则、目录规则、重复路径和多种任务密度，九组报告均逐字节一致。[审核基准脚本](../scripts/benchmark_audit.py)
 
@@ -110,7 +110,7 @@ python -B scripts/benchmark_audit.py --workload few-deep-mixed BASELINE_JS CANDI
 python -B scripts/benchmark_plan.py 0bef467 4a4bc57
 ```
 
-完整检出执行验收时会用两个标签的 Git 差异验证路径快照。开发版源码 ZIP 可在解压后运行 `python -B scripts/verify_acceptance.py --source-archive`。该模式将生成的接口与解压时的接口文件对照，并使用随附快照复现审核。[验收说明](acceptance.md)
+完整检出执行验收时会用两个标签的 Git 差异验证路径快照。`v0.4.0` 源码 ZIP 可在解压后运行 `python -B scripts/verify_acceptance.py --source-archive`。该模式将生成的接口与解压时的接口文件对照，并使用随附快照复现审核。[验收说明](acceptance.md)
 
 ## 复现清单
 
