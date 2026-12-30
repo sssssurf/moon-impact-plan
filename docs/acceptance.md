@@ -39,7 +39,7 @@
 
 ## 验收命令
 
-需要 Git、MoonBit 工具链、Node.js 24 和 Python 3。验收使用过 moonc `1.0.0-rc1`。历史回放需要 `v0.1.0` 和 `v0.1.1` 两个标签。以下命令使用默认的完整 Git 克隆。
+需要 Git、MoonBit 工具链、Node.js 24 和 Python 3。接口检查在临时副本中重新生成文件，仅统一 moonc `1.0.0-rc1` 和 `1.0.0-rc3` 的两种首行生成器注释。历史回放需要 `v0.1.0` 和 `v0.1.1` 两个标签。以下命令使用默认的完整 Git 克隆。
 
 ```sh
 git clone https://github.com/sssssurf/moon-impact-plan.git

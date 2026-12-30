@@ -1,5 +1,6 @@
 """Verify a full Git checkout or an explicitly selected source archive."""
 import argparse
+from difflib import unified_diff
 from pathlib import Path
 import shutil
 import subprocess
@@ -16,15 +17,32 @@ def run(*args, cwd=ROOT):
     subprocess.run(args, cwd=cwd, check=True)
 
 
+def interface_text(path):
+    text = path.read_text(encoding="utf-8")
+    # rc1 and rc3 differ only in the generator's first-line comment.
+    old_header = "// Generated using `moon info`, DON'T EDIT IT\n"
+    if text.startswith(old_header):
+        return "// Generated file, DON'T EDIT IT\n" + text[len(old_header):]
+    return text
+
+
 def verify_js(source_archive, expected_interface):
     run("node", "--version")
     run("moon", "fmt", "--check")
-    run("moon", "info")
-    if source_archive:
-        if (ROOT / "pkg.generated.mbti").read_text(encoding="utf-8") != expected_interface:
-            raise SystemExit("The generated API differs from the source archive.")
-    else:
+    if not source_archive:
         run("git", "diff", "--exit-code", "HEAD", "--", "pkg.generated.mbti")
+    with TemporaryDirectory(prefix="api-", dir=ROOT / "_build") as temporary:
+        copy = Path(temporary) / "source"
+        shutil.copytree(
+            ROOT, copy,
+            ignore=shutil.ignore_patterns("_build", ".git", ".mooncakes", "pkg.generated.mbti"),
+        )
+        run("moon", "info", "--frozen", cwd=copy)
+        actual = interface_text(copy / "pkg.generated.mbti")
+        if actual != expected_interface:
+            diff = unified_diff(expected_interface.splitlines(True), actual.splitlines(True),
+                                fromfile="pkg.generated.mbti", tofile="moon info")
+            raise SystemExit("Public API mismatch:\n" + "".join(diff))
     for name in ("verify_cli.py", "verify_oracle.py"):
         run(sys.executable, "-E", "-B", f"scripts/{name}")
     replay_options = ["--snapshot"] if source_archive else []
@@ -57,10 +75,9 @@ def main():
     args = parser.parse_args()
     targets = (args.target,) if args.target else TARGETS
 
-    expected_interface = None
+    expected_interface = interface_text(ROOT / "pkg.generated.mbti")
     if args.source_archive:
         print("Source archive mode: replaying the bundled path snapshot.", flush=True)
-        expected_interface = (ROOT / "pkg.generated.mbti").read_text(encoding="utf-8")
     else:
         run("git", "rev-parse", "HEAD")
     run("moon", "version", "--all")
