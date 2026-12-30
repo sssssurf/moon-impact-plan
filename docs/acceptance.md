@@ -64,6 +64,8 @@ python -B scripts/verify_consumer.py --registry
 
 解压后在包含 `moon.mod` 的目录运行 `python -B scripts/verify_acceptance.py --source-archive`。需要安装 Git、MoonBit、Node.js 和 Python 3。脚本会检查四个后端、格式和公开接口，运行 CLI、独立算法对照、打包与消费端验证。输出中的 `Bundled snapshot` 表示使用随附的历史路径快照。
 
+源码 ZIP 模式在临时副本中初始化 Git 仓库并打包，避免上级仓库的忽略规则导致空包。复验结束后自动清理副本，解压目录不会新增 Git 仓库。
+
 在开发分支的完整 Git 检出运行 `python -B scripts/verify_acceptance.py`。脚本会直接读取两个发布标签的差异，核对快照后用 Git 原始输出回放。开发版另支持 `--target js`、`--target native`、`--target wasm` 和 `--target wasm-gc` 单独复验各后端。[历史路径快照](../examples/rule-audit/history.json)
 
 ## 对照公开验收要求

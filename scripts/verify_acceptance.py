@@ -1,6 +1,7 @@
 """Verify a full Git checkout or an explicitly selected source archive."""
 import argparse
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -10,9 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGETS = ("js", "native", "wasm", "wasm-gc")
 
 
-def run(*args):
+def run(*args, cwd=ROOT):
     print("+", *args, flush=True)
-    subprocess.run(args, cwd=ROOT, check=True)
+    subprocess.run(args, cwd=cwd, check=True)
 
 
 def verify_js(source_archive, expected_interface):
@@ -29,7 +30,17 @@ def verify_js(source_archive, expected_interface):
     replay_options = ["--snapshot"] if source_archive else []
     run(sys.executable, "-E", "-B", "scripts/verify_history.py", *replay_options)
     with TemporaryDirectory(prefix="acceptance-", dir=ROOT / "_build") as temporary:
-        run("moon", "--target-dir", temporary, "package", "--frozen")
+        package_root = ROOT
+        if source_archive:
+            # Parent ignore rules can make moon package produce an empty ZIP.
+            # Set a repository boundary only in a disposable copy of the source.
+            package_root = Path(temporary) / "source"
+            shutil.copytree(
+                ROOT, package_root,
+                ignore=shutil.ignore_patterns("_build", ".git", ".mooncakes"),
+            )
+            run("git", "init", "--quiet", cwd=package_root)
+        run("moon", "--target-dir", temporary, "package", "--frozen", cwd=package_root)
         archives = list((Path(temporary) / "publish").glob("*.zip"))
         if len(archives) != 1:
             raise RuntimeError(f"Expected one new package in {temporary}, found {len(archives)}")
