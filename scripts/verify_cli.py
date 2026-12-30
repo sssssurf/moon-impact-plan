@@ -49,7 +49,7 @@ def test_real_rename(directory):
     target.parent.mkdir()
     source.write_text('{"version": 1}\n', encoding="utf-8")
     git(repo, "add", ".")
-    git(repo, "commit", "-qm", "Initial contract")
+    git(repo, "commit", "--no-gpg-sign", "-qm", "Initial contract")
     git(repo, "mv", "libs/contracts/契约 v1.json", "docs/契约 v1.json")
     listing = directory / "paths.z"
     listing.write_bytes(git(repo, "diff", "--cached", "--name-only", "--no-renames", "-z"))
@@ -119,6 +119,8 @@ def test_rule_audit(directory):
 
 
 def main():
+    help_text = subprocess.check_output(["node", str(CLI), "--help"], encoding="utf-8", timeout=15)
+    assert "4 audit regressions" in help_text and "5 incomplete baseline coverage" in help_text
     example = invoke("plan", MANIFEST, "--", "apps/api/登录 handler.mbt")
     assert tasks(example) == [["contracts"], ["api", "web"], ["api-schema", "integration"]]
     api_reasons = reasons(example)
@@ -171,6 +173,14 @@ def main():
             changed.write_bytes(data)
             result = invoke("plan", MANIFEST, "--changed-z", changed, status=2)
             assert result["error"] == "invalid_input", result
+
+        for data in (b"\0", b"\0README.md\0", b"README.md\0\0other\0", b"\0" * (8 * 1024 * 1024)):
+            changed.write_bytes(data)
+            error = invoke("audit", MANIFEST, MANIFEST, "--changed-z", changed, status=2)
+            assert error == {
+                "version": 1, "error": "invalid_input", "input": "changed_paths",
+                "message": 'invalid changed path ""',
+            }, error
 
     print("CLI examples passed, including a real Git rename, error exits, and UTF-8 path cases.")
 

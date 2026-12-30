@@ -39,14 +39,16 @@ CLI 成功时在标准输出写单行 JSON。退出码 `0` 表示计划已生成
 
 ## 审核任务规则改动
 
-在同一批变更里，另一个文件可能碰巧触发同一项任务。要检查修改监视规则是否缩小了原有覆盖范围，`audit` 会分别用每一条路径重放基线和候选清单。下面用本仓库两个公开版本之间的真实 Git 变更，对照一份将 `cmd/` 错改为 `cmd/main/` 的候选规则。
+在同一批变更里，另一个文件可能碰巧触发同一项任务。要检查修改监视规则是否缩小了原有覆盖范围，`audit` 会分别用每一条路径重放基线和候选清单。下面用本仓库两个公开版本之间的真实 Git 变更，对照一份将 `cmd/` 错改为 `cmd/main/` 的候选规则。请在 Git Bash 或 POSIX shell 中运行这段命令，保留 `git diff -z` 输出的原始字节。
 
 ```sh
-git diff --name-only --no-renames -z v0.1.0 v0.1.1 -- > changed.z
-node _build/js/debug/build/cmd/plan/plan.js audit examples/rule-audit/baseline.json examples/rule-audit/candidate.json --changed-z changed.z
+git diff --name-only --no-renames -z v0.1.0 v0.1.1 -- > changed.z &&
+  node _build/js/debug/build/cmd/plan/plan.js audit examples/rule-audit/baseline.json examples/rule-audit/candidate.json --changed-z changed.z
 ```
 
 两份清单的整批计划选中相同的五项任务。逐路径审核检查了 8 条路径，发现单独修改 `cmd/plan/main.mbt` 时会漏掉 `cli-regression` 和下游的 `archive-consumer`，并返回退出码 `4`。对照清单和重放路径可核验这个结果。
+
+Windows PowerShell 中可直接运行 `python -B scripts/verify_history.py`。脚本按字节读取 Git 输出，同时复现漏跑和规则恢复后的通过结果。
 
 审核报告按路径提供 `checked_paths` 和 `regressions`。回归包括基线已覆盖的路径变为未映射（`path_uncovered`）、受影响任务缺失（`task_omitted`），以及受影响任务仅作为前置任务运行（`task_downgraded`）。任务诊断带原规则下的原因，降级诊断也给出候选规则下的前置关系。无回归时返回 `0`。判断范围以输入的路径为限。
 
@@ -68,6 +70,7 @@ CI 可以在两份清单之后增加 `--require-baseline-coverage`。严格审�
 - 以 `/` 结尾的规则匹配目录下的文件，其他规则精确匹配文件。路径使用仓库相对路径和正斜杠，区分大小写，保留 Unicode 与空格。空路径、空路径段、`.`、`..`、冒号、反斜杠和 NUL 均为非法输入。
 - `stages` 以依赖顺序列出任务，每批按任务 ID 的字典顺序排列。`unmatched` 提供去重、排序后的未覆盖路径。所有已选择任务的依赖都出现在前面的批次。
 - `direct` 携带命中的 `path` 与 `watch`。多个文件命中时取字典顺序最先的路径，优先记录精确规则，然后检查从浅到深的目录规则。
+- 路径按 MoonBit 的字符串字典顺序比较，即逐个比较 UTF-16 码元。文件名保留原始 Unicode 和空格。
 - `downstream` 的 `via` 指向一项受影响的依赖，`path` 指向触发这条最短影响链的文件。`prerequisite` 的 `via` 指向需要该前置任务的下游任务。跟随 `via` 可以找回原因链。
 
 清单由调用方维护，包含任务依赖和输入路径范围。工具将计划交给 CI 调度器，由调用方配置命令、缓存和任务资源。
@@ -75,7 +78,7 @@ CI 可以在两份清单之后增加 `--require-baseline-coverage`。严格审�
 ## 在 MoonBit 项目中使用
 
 ```sh
-moon add sssssurf/moon-impact-plan@0.3.0
+moon add sssssurf/moon-impact-plan@0.4.0
 ```
 
 在调用方的 `moon.pkg` 中导入该包。
@@ -101,6 +104,14 @@ fn main {
 
 ## 验证和许可证
 
+完整 Git 检出可运行 `python -B scripts/verify_acceptance.py`。如果使用[v0.4.0 源码 ZIP](https://github.com/sssssurf/moon-impact-plan/archive/refs/tags/v0.4.0.zip)，解压后在包含 `moon.mod` 的目录运行下面的命令。需要安装 Git、MoonBit、Node.js 和 Python 3。脚本会在临时 Git 仓库中验证真实重命名，并用随附的 8 条历史路径重放规则审核。完整检出还会把这些路径与两个发布标签的 Git 差异逐字节核对。
+
+```sh
+python -B scripts/verify_acceptance.py --source-archive
+```
+
+只验证 JS 后端时可运行以下命令。
+
 ```sh
 moon check --target js --deny-warn
 moon build --target js --deny-warn
@@ -109,4 +120,4 @@ python3 -B scripts/verify_cli.py
 python3 -B scripts/verify_oracle.py
 ```
 
-[验收说明与单命令复验](docs/acceptance.md)覆盖申报场景与五轮变更。[工程验证](docs/verification.md)记录同类方案、算法、验证范围和 AI 辅助内容。[Apache-2.0](LICENSE)
+[验收说明与单命令复验](docs/acceptance.md)覆盖申报场景和本期两次版本升级。[工程验证](docs/verification.md)记录同类方案、算法、验证范围和 AI 辅助内容。[Apache-2.0](LICENSE)

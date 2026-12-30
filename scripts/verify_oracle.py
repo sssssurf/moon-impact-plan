@@ -11,6 +11,27 @@ def matches(rule, path):
     return path.startswith(rule) if rule.endswith("/") else rule == path
 
 
+def path_key(path):
+    return path.encode("utf-16-be")
+
+
+def declared_watches(spec):
+    return {task["id"]: task["watches"] for task in spec["tasks"]}
+
+
+def verify_affected_reason(task, path, reason, watches, distances, dependencies):
+    assert reason["path"] == path, reason
+    if distances[task] == 0:
+        eligible = [watch for watch in watches[task] if matches(watch, path)]
+        assert reason["kind"] == "direct", reason
+        assert reason["watch"] == min(eligible, key=lambda watch: (watch.endswith("/"), len(watch)))
+    else:
+        assert reason["kind"] == "downstream", reason
+        via = reason["via"]
+        assert via in dependencies[task] and via in distances, reason
+        assert distances[via] + 1 == distances[task], reason
+
+
 def reference(spec, changed):
     declarations = {task["id"]: task for task in spec["tasks"]}
     dependencies = {key: set(task["depends_on"]) for key, task in declarations.items()}
@@ -46,7 +67,7 @@ def reference(spec, changed):
         stages.append(stage)
 
     all_mapped = set().union(*direct.values())
-    return stages, sorted(set(changed) - all_mapped), direct, distances, dependencies
+    return stages, sorted(set(changed) - all_mapped, key=path_key), direct, distances, dependencies
 
 
 def verify(spec, changed, report):
@@ -55,19 +76,15 @@ def verify(spec, changed, report):
     assert tasks(report) == stages, (spec, changed, report, stages)
     assert report["unmatched"] == unmatched
     explanation = reasons(report)
+    watches = declared_watches(spec)
 
     for key, reason in explanation.items():
-        if direct[key]:
-            assert reason["kind"] == "direct"
-            assert reason["path"] == min(direct[key])
-            assert matches(reason["watch"], reason["path"])
-            continue
         if key in distances:
-            assert reason["kind"] == "downstream"
-            via = reason["via"]
-            assert via in prerequisites[key]
-            assert distances[via] + 1 == distances[key]
-            assert explanation[via]["path"] == reason["path"]
+            if direct[key]:
+                path = min(direct[key], key=path_key)
+            else:
+                path = explanation[reason["via"]]["path"]
+            verify_affected_reason(key, path, reason, watches, distances, prerequisites)
             continue
 
         # Follow prerequisite witnesses until an affected consumer is reached.
@@ -85,36 +102,78 @@ def verify(spec, changed, report):
 
 
 def reference_audit(base, candidate, paths):
-    expected = set()
-    for path in sorted(set(paths)):
-        _, old_unknown, _, old_affected, _ = reference(base, [path])
-        stages, new_unknown, _, new_affected, _ = reference(candidate, [path])
+    expected = []
+    baseline_unmatched = []
+    evidence = {}
+    for path in sorted(set(paths), key=path_key):
+        old_stages, old_unknown, _, old_affected, old_edges = reference(base, [path])
+        stages, new_unknown, _, new_affected, new_edges = reference(candidate, [path])
         if old_unknown:
+            baseline_unmatched.append(path)
             continue
         if new_unknown:
-            expected.add(("path_uncovered", path, None))
+            expected.append(("path_uncovered", path, None))
         new_tasks = {key for stage in stages for key in stage}
-        for key in old_affected:
-            if key not in new_tasks:
-                expected.add(("task_omitted", path, key))
-            elif key not in new_affected:
-                expected.add(("task_downgraded", path, key))
-    return expected
+        evidence[path] = old_affected, old_edges, new_tasks, new_edges
+        for stage in old_stages:
+            for key in stage:
+                if key not in old_affected:
+                    continue
+                if key not in new_tasks:
+                    expected.append(("task_omitted", path, key))
+                elif key not in new_affected:
+                    expected.append(("task_downgraded", path, key))
+    return expected, baseline_unmatched, evidence
 
 
-def verify_audit(expected, paths, report):
+def verify_audit(base, expectation, paths, report):
+    expected, baseline_unmatched, evidence = expectation
     actual = [
         (item["kind"], item["path"], item.get("task"))
         for item in report["regressions"]
     ]
     assert report["version"] == 1
     assert report["checked_paths"] == len(set(paths))
-    assert len(actual) == len(expected) and set(actual) == expected, (report, expected)
+    assert actual == expected, (report, expected)
+    assert report["baseline_unmatched"] == baseline_unmatched
+    watches = declared_watches(base)
+    for item in report["regressions"]:
+        if item["kind"] == "path_uncovered":
+            continue
+        path, task = item["path"], item["task"]
+        old_affected, old_edges, new_tasks, new_edges = evidence[path]
+        verify_affected_reason(task, path, item["baseline_reason"], watches, old_affected, old_edges)
+        if item["kind"] == "task_downgraded":
+            candidate_reason = item["candidate_reason"]
+            assert candidate_reason["kind"] == "prerequisite", candidate_reason
+            via = candidate_reason["via"]
+            assert via in new_tasks and task in new_edges[via], candidate_reason
+
+
+def verify_shared_rules(manifest, candidate_path):
+    graph = {"version": 1, "tasks": [
+        {"id": "compile", "depends_on": [], "watches": ["src/", "src/a/000.mbt"]},
+        {"id": "lint", "depends_on": [], "watches": ["src/"]},
+        {"id": "test", "depends_on": ["compile"], "watches": ["src/z/"]},
+    ]}
+    candidate = {"version": 1, "tasks": [
+        {**graph["tasks"][0], "watches": ["src/z/"]}, *graph["tasks"][1:],
+    ]}
+    manifest.write_text(json.dumps(graph), encoding="utf-8")
+    candidate_path.write_text(json.dumps(candidate), encoding="utf-8")
+    for size in (63, 64, 128):
+        paths = [f"src/a/{i:03}.mbt" for i in reversed(range(size - 2))]
+        paths.extend(["src/z/test.mbt", "src/a/000.mbt", "other"])
+        verify(graph, paths, invoke("plan", manifest, "--reject-unmatched", "--", *paths, status=3))
+        audit = invoke(
+            "audit", manifest, candidate_path, "--require-baseline-coverage", "--", *paths, status=5,
+        )
+        verify_audit(graph, reference_audit(graph, candidate, paths), paths, audit)
 
 
 def main():
     rng = random.Random(20261207)
-    files = [f"src/{name}/{leaf}" for name in "abc" for leaf in ("x", "yz", "🔧")]
+    files = [f"src/{name}/{leaf}" for name in "abc" for leaf in ("x", "yz", "🔧", "\ue000")]
     rules = files + ["src/a/", "src/b/", "src/c/", "src/"]
     with tempfile.TemporaryDirectory() as temporary:
         manifest = Path(temporary) / "generated.json"
@@ -149,14 +208,18 @@ def main():
                 for task in graph["tasks"]
             ]}
             candidate_path.write_text(json.dumps(candidate, ensure_ascii=False), encoding="utf-8")
-            expected = reference_audit(graph, candidate, paths)
+            expectation = reference_audit(graph, candidate, paths)
+            expected, baseline_unmatched, _ = expectation
+            status = 5 if not paths or baseline_unmatched else 4 if expected else 0
             audit = invoke(
-                "audit", manifest, candidate_path, "--", *paths,
-                status=4 if expected else 0,
+                "audit", manifest, candidate_path, "--require-baseline-coverage", "--", *paths,
+                status=status,
             )
-            verify_audit(expected, paths, audit)
+            verify_audit(graph, expectation, paths, audit)
+        verify_shared_rules(manifest, candidate_path)
 
-    print("Independent reference matched 48 DAGs, 48 input permutations, and 48 manifest audits.")
+    print("Independent reference matched 48 DAGs, 48 input permutations, and 48 strict manifest audits.")
+    print("Shared-rule plans and audits matched for 63, 64 and 128 distinct paths.")
 
 
 if __name__ == "__main__":

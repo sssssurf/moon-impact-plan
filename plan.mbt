@@ -26,14 +26,33 @@ pub fn Graph::plan(
 ) -> Plan raise PlanError {
   let (hits, unmatched) = self.watches.match_paths(changed)
   let reasons = self.select(hits)
-  let stages = []
-  for layer in self.layers {
-    let entries = layer.filter_map(index => {
-      reasons.get(index).map(reason => { task: self.nodes[index].id, reason, })
+  // Dense selections reuse the graph's stable ordering. Sparse selections
+  // sort only the affected tasks and prerequisites that the plan will emit.
+  if reasons.length() > self.nodes.length() / 4 {
+    let stages = self.layers.filter_map(layer => {
+      let entries = layer.filter_map(index => {
+        reasons
+        .get(index)
+        .map(reason => { task: self.nodes[index].id, reason, })
+      })
+      if entries.is_empty() {
+        None
+      } else {
+        Some(entries)
+      }
     })
-    if !entries.is_empty() {
-      stages.push(entries)
+    return { stages, unmatched, }
+  }
+  let selected = reasons.keys().to_array()
+  selected.sort()
+  let stages : Array[Array[Entry]] = []
+  for index in selected {
+    let rank = self.ranks[index]
+    // Prerequisite closure guarantees every earlier rank has an entry.
+    while stages.length() <= rank {
+      stages.push([])
     }
+    stages[rank].push({ task: self.nodes[index].id, reason: reasons[index], })
   }
   { stages, unmatched, }
 }
@@ -43,6 +62,16 @@ fn Graph::select(
   self : Graph,
   hits : Map[Int32, PathHit],
 ) -> Map[Int32, Reason] {
+  let (reasons, queue) = self.select_affected(hits)
+  self.include_prerequisites(reasons, queue)
+  reasons
+}
+
+///|
+fn Graph::select_affected(
+  self : Graph,
+  hits : Map[Int32, PathHit],
+) -> (Map[Int32, Reason], Array[Int32]) {
   let reasons : Map[Int32, Reason] = Map([])
   let queue = hits.keys().to_array()
   queue.sort()
@@ -67,7 +96,15 @@ fn Graph::select(
       }
     }
   }
+  (reasons, queue)
+}
 
+///|
+fn Graph::include_prerequisites(
+  self : Graph,
+  reasons : Map[Int32, Reason],
+  queue : Array[Int32],
+) -> Unit {
   // Walk prerequisites only after downstream propagation. Otherwise a
   // shared but unchanged dependency could select unrelated downstream tasks.
   for cursor = 0; cursor < queue.length(); cursor = cursor + 1 {
@@ -80,6 +117,4 @@ fn Graph::select(
       }
     }
   }
-
-  reasons
 }

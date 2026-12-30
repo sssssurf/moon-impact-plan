@@ -43,7 +43,7 @@ let usage : String =
   #|
   #|Read explicit paths or a NUL-delimited UTF-8 file (git diff -z).
   #|Exit codes: 0 success, 2 invalid input, 3 unmatched paths in strict planning,
-  #|            4 baseline coverage lost in audit, 5 incomplete baseline coverage in strict audit.
+  #|            4 audit regressions, 5 incomplete baseline coverage in strict audit.
 
 ///|
 fn load_text(
@@ -75,7 +75,14 @@ fn changed_paths(
       guard text.strip_suffix("\u{0}") is Some(entries) else {
         raise @impact.Invalid("changed path file must end with a NUL byte")
       }
-      entries.split("\u{0}").map(path => path.to_owned()).to_array()
+      let paths = []
+      for path in entries.split("\u{0}") {
+        if path.is_empty() {
+          raise @impact.Invalid("invalid changed path \"\"")
+        }
+        paths.push(path.to_owned())
+      }
+      paths
     }
     _ =>
       raise @impact.Invalid(

@@ -8,7 +8,8 @@ from zipfile import ZipFile
 
 
 MODULE = "sssssurf/moon-impact-plan"
-VERSION = "0.3.0"
+REGISTRY_VERSION = "0.4.0"
+BUILD = Path(__file__).resolve().parents[1] / "_build"
 EXAMPLE = '''fn main {
   let manifest =
     #|{"version":1,"tasks":[{"id":"build","depends_on":[],"watches":["src/"]}]}
@@ -46,7 +47,7 @@ EXPECTED_AUDIT = {
 def run(directory, *args):
     result = subprocess.run(
         ["moon", *args], cwd=directory, capture_output=True,
-        encoding="utf-8", timeout=90,
+        encoding="utf-8", errors="replace", timeout=90,
     )
     if result.returncode != 0:
         raise RuntimeError(result.stderr + result.stdout)
@@ -60,7 +61,9 @@ def main():
     source.add_argument("--registry", action="store_true")
     args = parser.parse_args()
 
-    with tempfile.TemporaryDirectory() as temporary:
+    BUILD.mkdir(exist_ok=True)
+    # Dependency build paths are nested when installing from the registry.
+    with tempfile.TemporaryDirectory(prefix="consumer-", dir=BUILD) as temporary:
         directory = Path(temporary)
         consumer = directory / "consumer"
         consumer.mkdir()
@@ -80,17 +83,19 @@ def main():
                 'members = ["consumer", "library"]\n', encoding="utf-8",
             )
             mod.write_text(
-                mod.read_text(encoding="utf-8") + f'\nimport {{\n  "{MODULE}@{VERSION}",\n}}\n',
+                mod.read_text(encoding="utf-8") + f'\nimport {{\n  "{MODULE}@0.0.0",\n}}\n',
                 encoding="utf-8",
             )
+            # Resolve the actual archive version from the local workspace member.
+            run(consumer, "work", "sync")
+            source_name = f"archive {args.archive.name}"
         else:
-            run(consumer, "add", f"{MODULE}@{VERSION}")
+            run(consumer, "add", f"{MODULE}@{REGISTRY_VERSION}")
+            source_name = f"Mooncakes {MODULE}@{REGISTRY_VERSION}"
 
-        output = run(consumer, "run", "--target", "js", "--deny-warn", ".")
+        output = run(consumer, "run", "--target", "js", "--frozen", "--deny-warn", ".")
         assert [json.loads(line) for line in output.splitlines()] == [EXPECTED, EXPECTED_AUDIT], output
-    print(f"Fresh consumer verified {MODULE}@{VERSION} from " + (
-        "the release archive." if args.archive else "Mooncakes."
-    ))
+    print(f"Fresh consumer verified the public API from {source_name}.")
 
 
 if __name__ == "__main__":

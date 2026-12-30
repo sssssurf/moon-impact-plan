@@ -1,33 +1,31 @@
 ///|
-fn build_layers(nodes : Array[Node]) -> Array[Array[Int32]] raise PlanError {
+fn build_ranks(nodes : Array[Node]) -> Array[Int32] raise PlanError {
   let remaining = nodes.map(node => node.dependencies.length())
-  let mut ready : Array[Int32] = []
+  let ranks = Array::make(nodes.length(), 0)
+  let ready : Array[Int32] = []
   for index, count in remaining {
     if count == 0 {
       ready.push(index)
     }
   }
-  let layers = []
-  let mut scheduled = 0
-  while !ready.is_empty() {
-    layers.push(ready)
-    scheduled += ready.length()
-    let next = []
-    for index in ready {
-      for dependent in nodes[index].dependents {
-        remaining[dependent] -= 1
-        if remaining[dependent] == 0 {
-          next.push(dependent)
-        }
+  // A task's earliest stage is one beyond its latest dependency.
+  for cursor = 0; cursor < ready.length(); cursor = cursor + 1 {
+    let index = ready[cursor]
+    let next_rank = ranks[index] + 1
+    for dependent in nodes[index].dependents {
+      if next_rank > ranks[dependent] {
+        ranks[dependent] = next_rank
+      }
+      remaining[dependent] -= 1
+      if remaining[dependent] == 0 {
+        ready.push(dependent)
       }
     }
-    next.sort()
-    ready = next
   }
-  guard scheduled == nodes.length() else {
+  guard ready.length() == nodes.length() else {
     raise Cycle(find_cycle(nodes, remaining))
   }
-  layers
+  ranks
 }
 
 ///|
