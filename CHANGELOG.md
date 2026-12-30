@@ -2,6 +2,7 @@
 
 ## 0.4.0
 
+- Declare Graph as an opaque type for MoonBit 1.0.0-rc3 while keeping its public methods unchanged.
 - Reuse stable task ordering and directory matches when planning batches of changes.
 - Limit repeated audit traversals while retaining each path's regression evidence.
 - Detect empty entries in NUL-delimited Git input during parsing.

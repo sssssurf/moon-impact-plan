@@ -12,19 +12,19 @@ pub(all) suberror PlanError {
 }
 
 ///|
-struct Node {
+priv struct Node {
   id : String
   dependencies : Array[Int32]
   dependents : Array[Int32]
 }
 
 ///|
-pub struct Graph {
-  priv nodes : Array[Node]
-  priv ranks : Array[Int32]
-  priv layers : Array[Array[Int32]]
-  priv positions : Map[String, Int32]
-  priv watches : WatchIndex
+struct Graph {
+  nodes : Array[Node]
+  ranks : Array[Int32]
+  layers : Array[Array[Int32]]
+  positions : Map[String, Int32]
+  watches : WatchIndex
 }
 
 ///|

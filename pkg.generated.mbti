@@ -33,15 +33,11 @@ pub(all) struct Entry {
   reason : Reason
 }
 
-pub struct Graph {
-  // private fields
-}
+type Graph
 pub fn Graph::audit(Self, Self, Array[String]) -> AuditReport raise PlanError
 pub fn Graph::audit_with_coverage(Self, Self, Array[String]) -> AuditCoverage raise PlanError
 pub fn Graph::new(Array[Task]) -> Self raise PlanError
 pub fn Graph::plan(Self, Array[String]) -> Plan raise PlanError
-
-type Node
 
 pub(all) struct Plan {
   stages : Array[Array[Entry]]
