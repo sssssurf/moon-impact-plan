@@ -100,6 +100,18 @@ python -B scripts/benchmark_audit.py --workload prerequisite-heavy BASELINE_JS C
 python -B scripts/benchmark_audit.py --workload few-deep-mixed BASELINE_JS CANDIDATE_JS
 ```
 
+## 共享目录规则与源码包复验
+
+一批路径按字典顺序匹配时，第一次命中共享目录规则就已经选中了该规则的全部任务。后续文件继续检查路径覆盖和其他规则。已处理规则的记录仅用于本次规划。逐路径审核独立计算每个文件的覆盖变化。
+
+在 Windows、Node.js 24 和 MoonBit JS release 构建上，比较 `0bef467` 和 `4a4bc57`。每个版本运行 5 组并取中位数。每组对已构建的图规划 3 次，每次输入 1,000 条路径，选中同一目录下的 7,997 项任务，耗时由 451.24 毫秒降至 16.95 毫秒。单路径稀疏、密集两组的耗时分别由 14.33 和 103.81 毫秒变为 15.14 和 104.33 毫秒，两组新旧测量范围均有重叠。计时只覆盖规划和结果计数。[规划基准](../scripts/benchmark_plan.py)
+
+```sh
+python -B scripts/benchmark_plan.py 0bef467 4a4bc57
+```
+
+完整检出执行验收时会用两个标签的 Git 差异验证路径快照。开发版源码 ZIP 可在解压后运行 `python -B scripts/verify_acceptance.py --source-archive`。该模式将生成的接口与解压时的接口文件对照，并使用随附快照复现审核。[验收说明](acceptance.md)
+
 ## 复现清单
 
 - [README](../README.md) 包含安装、输入输出约定、公开库调用和三种正常使用场景。
